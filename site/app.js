@@ -8,8 +8,33 @@ var B=window.BIBLE;
 var $=function(s){return document.querySelector(s)};
 var $$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
-function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show')},2200)}
+var toastTimer=null;
+function toast(msg){var t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove('show')},2200)}
 function setSaveState(msg){var el=$('#save-state');if(el)el.textContent=msg}
+/* brief pulse on the control just tapped, so a tap is seen as well as felt */
+function pulse(el){if(!el)return;el.classList.remove('just-picked');void el.offsetWidth;el.classList.add('just-picked');setTimeout(function(){el.classList.remove('just-picked')},650)}
+
+/* ---------- live preview data (derived from the pick names in content.js) ---------- */
+var PALETTE_COLORS={
+  'Bubblegum Pink & Black':{bg:'#ff5da2',ink:'#ffffff',accent:'#111111',soft:'#ffd6ea'},
+  'Gold & Cream Southern':{bg:'#f5b301',ink:'#3a2a00',accent:'#7a5b00',soft:'#fff3d6'},
+  'Teal & Copper Diner':{bg:'#2a9d8f',ink:'#ffffff',accent:'#b87333',soft:'#cdeee6'},
+  'Royal Purple & Gold':{bg:'#7b2fbe',ink:'#ffffff',accent:'#f5b301',soft:'#e6d6ff'},
+  'Neon Nights':{bg:'#1a0033',ink:'#ffffff',accent:'#c9a7ff',soft:'#2a0a4a'},
+  'Fresh Garden Green':{bg:'#2e7d4f',ink:'#ffffff',accent:'#f5b301',soft:'#d8f0dd'},
+  'Kente Royalty':{bg:'#b8860b',ink:'#111111',accent:'#c0392b',soft:'#ffe9a8'}
+};
+var FONT_FAMILIES={
+  'Fancy Script':"'Snell Roundhand','Brush Script MT','Segoe Script',cursive",
+  'Bubblegum Bold':"'Arial Rounded MT Bold','Trebuchet MS',sans-serif",
+  'Classic Serif':"Georgia,'Times New Roman',serif",
+  'Retro Diner':"Impact,'Arial Black',sans-serif",
+  'Handwritten Marker':"'Comic Sans MS','Segoe Print','Bradley Hand',cursive",
+  'Modern Clean':"system-ui,'Helvetica Neue',Arial,sans-serif"
+};
+var FONT_WEIGHTS={'Bubblegum Bold':'900','Retro Diner':'900','Modern Clean':'400'};
+function paletteOf(name){return PALETTE_COLORS[name]||{bg:'#ff5da2',ink:'#ffffff',accent:'#111111',soft:'#ffd6ea'}}
+function fontOf(name){return FONT_FAMILIES[name]||'inherit'}
 
 /* ---------- visitor id ---------- */
 var params=new URLSearchParams(location.search);
@@ -58,13 +83,13 @@ function postAnswer(key,value,type){
     }).catch(function(){setSaveState('Saved on this phone ✓ (will sync later)')});
 }
 function save(key,value,type){
-  answers[key]=value; persistLocal(); updateProgress(); renderRead();
+  answers[key]=value; persistLocal(); updateProgress(); renderRead(); renderPreview();
   clearTimeout(timers[key]);
   timers[key]=setTimeout(function(){postAnswer(key,value,type)},800);
 }
 function saveComplex(key,obj,type){
   var v=JSON.stringify(obj);
-  answers[key]=v; persistLocal(); renderRead();
+  answers[key]=v; persistLocal(); renderRead(); renderPreview();
   clearTimeout(timers[key]);
   timers[key]=setTimeout(function(){postAnswer(key,v,type||'pick')},800);
 }
@@ -78,6 +103,122 @@ function displayVal(v){
     try{var arr=JSON.parse(t); if(Array.isArray(arr)) return arr.join(', ')}catch(e){}
   }
   return String(v);
+}
+
+/* ---------- "Your website, live" preview — updates instantly with every pick ---------- */
+function previewData(){
+  var pal=paletteOf(getVal('portia_palette_pick'));
+  var font=getVal('portia_font_pick')||'';
+  var mix=getObj('portia_logo_mix')||{};
+  var logoPick=getVal('portia_logo_pick');
+  var logoName=logoPick||'PORSHA\u2019S POTS AND PANS';
+  var logoMark='🍲';
+  if(mix.symbol){logoMark={'Crown':'👑','Heart':'♥','Star':'⭐','Music':'🎵','Flower':'🌸','Magic Pot':'🫕'}[mix.symbol]||'🍲'}
+  var tagline=getVal('portia_tagline_pick')||'Memphis soul food, made with love';
+  var sitePick=getVal('portia_sample_site_pick');
+  var siteName='';
+  if(sitePick){
+    var m=/No\.(\d+)/.exec(sitePick);
+    if(m&&B.sampleSites[parseInt(m[1],10)-1]){var s=B.sampleSites[parseInt(m[1],10)-1];siteName='No. '+s.n+' — '+s.name}
+    else siteName=sitePick;
+  }
+  var dishes=getObj('portia_dish_pick')||[];
+  var truck=getVal('portia_truck_pick');
+  var sign=getVal('portia_sign_pick');
+  var plate=getVal('portia_plate_pick');
+  var special=getVal('portia_wheel_special');
+  var dessert=getVal('portia_dessert_wheel');
+  /* truck/sign picks are names; the sheets show the looks — neon/street looks live on sheet 2 */
+  var truckImg=/Neon|Graffiti|Music/i.test(truck||'')?'assets/truck-sheet-2.webp':'assets/truck-sheet-1.webp';
+  var signImg=/Neon|Lightbox|Marquee|Blade/i.test(sign||'')?'assets/sign-sheet-2.webp':'assets/sign-sheet-1.webp';
+  var pickedAny=!!(getVal('portia_palette_pick')||font||logoPick||tagline!=='Memphis soul food, made with love'||sitePick||dishes.length||truck||sign||plate||mix.symbol||special||dessert);
+  return {pal:pal,font:font,logoName:logoName,logoMark:logoMark,tagline:tagline,siteName:siteName,dishes:dishes,truck:truck,sign:sign,plate:plate,special:special,dessert:dessert,truckImg:truckImg,signImg:signImg,pickedAny:pickedAny,mix:mix};
+}
+function previewHTML(d){
+  var fontStyle=d.font?('font-family:'+fontOf(d.font)+';font-weight:'+(FONT_WEIGHTS[d.font]||'700')+';'):'';
+  var dishList='';
+  if(d.dishes.length){
+    dishList='<h4>On the menu</h4><ul class="pv-menu">'+d.dishes.map(function(name){
+      var price='';B.picks.dishes.options.forEach(function(o){if(o.name===name)price=o.price});
+      return '<li>'+esc(name)+(price?' — <strong>'+esc(price)+'</strong>':'')+'</li>';
+    }).join('')+'</ul>';
+  }else{
+    dishList='<h4>On the menu</h4><ul class="pv-menu"><li>Oxtail Plate — <strong>$19</strong></li><li>Chicken &amp; Waffles — <strong>$14</strong></li><li>Banana Pudding — <strong>$5</strong></li></ul><p class="pv-hint">Pick your dishes below and watch this menu change.</p>';
+  }
+  var mixLine='';
+  if(d.mix&&d.mix.symbol){
+    mixLine='<p>Your mixed logo: <strong style="color:'+colorHex(d.mix.color||'Bubblegum Pink')+';'+(d.mix.font?('font-family:'+fontOf(d.mix.font)+';'):'')+'">'+esc(d.mix.symbol)+' '+(d.mix.color||'')+' '+(d.mix.font||'')+'</strong></p>';
+  }
+  return '<div class="pv-site">'+
+    '<div class="pv-head" style="background:'+d.pal.bg+';color:'+d.pal.ink+'">'+
+      '<div class="pv-logo" style="'+fontStyle+'">'+d.logoMark+' '+esc(d.logoName)+'</div>'+
+      '<div class="pv-tag" style="'+fontStyle+'">'+esc(d.tagline)+'</div></div>'+
+    '<div class="pv-body" style="'+fontStyle+'">'+
+      (d.siteName?'<p><strong>Website style:</strong> '+esc(d.siteName)+'</p>':'')+
+      dishList+
+      '<div class="pv-imgs"><figure><img src="'+d.truckImg+'" alt="Truck wrap" loading="lazy"><figcaption>'+(d.truck?esc(d.truck):'Truck wrap — pick one below')+'</figcaption></figure>'+
+      '<figure><img src="'+d.signImg+'" alt="Storefront sign" loading="lazy"><figcaption>'+(d.sign?esc(d.sign):'Storefront sign — pick one below')+'</figcaption></figure></div>'+
+      (d.plate?'<p><strong>Served:</strong> '+esc(d.plate)+'</p>':'')+
+      (d.special?'<p>🎡 <strong>This week\u2019s special:</strong> '+esc(d.special)+'</p>':'')+
+      (d.dessert?'<p>🍰 <strong>Dessert special:</strong> '+esc(d.dessert)+'</p>':'')+
+      mixLine+
+    '</div></div>';
+}
+function renderPreview(){
+  var d=previewData();
+  var full=$('#live-preview-full');
+  if(full){
+    full.innerHTML='<h3>🌐 Your website, LIVE — watch it change as you pick!</h3>'+previewHTML(d)+
+      (d.pickedAny?'<p class="pv-hint">That is your site being built, right there. Keep picking below — every tap changes it.</p>'
+        :'<p class="pv-hint">Nothing picked yet — this is your site in its starting colours. Pick a colour, a font, a truck wrap or a dish below and watch this change.</p>');
+  }
+  var mini=$('#home-preview');
+  if(mini){
+    var fontStyle=d.font?('font-family:'+fontOf(d.font)+';font-weight:'+(FONT_WEIGHTS[d.font]||'700')+';'):'';
+    mini.innerHTML='<div class="pv-mini"><div class="pv-mini-head" style="background:'+d.pal.bg+';color:'+d.pal.ink+';'+fontStyle+'">'+d.logoMark+' '+esc(d.logoName)+'</div>'+
+      '<div class="pv-mini-body" style="'+fontStyle+'">'+esc(d.tagline)+
+      '<br><span style="font-size:16px;color:#555">Font: '+(d.font||'not picked yet')+' · Colours: '+(getVal('portia_palette_pick')||'not picked yet')+(d.siteName?' · Site: '+esc(d.siteName):'')+'</span>'+
+      '<br><a class="btn" href="#picks" style="display:inline-block;text-decoration:none;padding:8px 16px;margin-top:8px">Build my website — pick colours, fonts &amp; more →</a></div></div>';
+  }
+}
+/* game summaries that used to save a result without ever showing it on screen */
+function mixerPreviewHTML(){
+  var g=B.games.play.find(function(x){return x.kind==='logo-mixer'}); if(!g) return '';
+  var cur=getObj(g.key)||{};
+  if(!cur.symbol&&!cur.color&&!cur.font) return 'Mix a symbol, a colour and a font — your mixed logo shows up right here, and on your live website preview.';
+  var mark={'Crown':'👑','Heart':'♥','Star':'⭐','Music':'🎵','Flower':'🌸','Magic Pot':'🫕'}[cur.symbol]||'🍲';
+  return 'Your mixed logo: <strong style="color:'+colorHex(cur.color||'Bubblegum Pink')+';'+(cur.font?('font-family:'+fontOf(cur.font)+';'):'')+'">'+mark+' '+(cur.symbol||'')+' '+(cur.color||'')+' '+(cur.font||'')+'</strong> — see it on your live preview in Picks!';
+}
+function plateSummaryHTML(){
+  var g=B.games.play.find(function(x){return x.kind==='plate-builder'}); if(!g) return '';
+  var cur=getObj(g.key)||{};
+  var parts=[];
+  g.data.groups.forEach(function(gr){if(cur[gr.name])parts.push(cur[gr.name])});
+  if(!parts.length) return 'Pick one from each group and your dream plate appears right here.';
+  return 'Your dream plate: <strong>'+esc(parts.join(' + '))+'</strong> 🍽️';
+}
+function designerSummaryHTML(){
+  var g=B.games.play.find(function(x){return x.kind==='designer'}); if(!g) return '';
+  var cur=getObj(g.key)||{};
+  var parts=[];
+  ['wrap','sign','window','music'].forEach(function(f){if(cur[f])parts.push(cur[f])});
+  if(!parts.length) return 'Pick one of each and your dream truck appears right here.';
+  return 'Your dream truck: <strong>'+esc(parts.join(' · '))+'</strong> 🚚';
+}
+function priceSummaryHTML(){
+  var g=B.games.play.find(function(x){return x.kind==='price-it'}); if(!g) return '';
+  var cur=getObj(g.key)||{};
+  var parts=[];
+  g.data.dishes.forEach(function(dish){if(cur[dish.name])parts.push(dish.name+' '+cur[dish.name])});
+  if(!parts.length) return 'Tap a price for each dish — your menu prices show up right here.';
+  return 'Your prices: <strong>'+esc(parts.join(' · '))+'</strong>';
+}
+function updateGameSummaries(base){
+  var el;
+  el=document.getElementById('mixer-preview-portia_logo_mix'); if(el&&base==='portia_logo_mix') el.innerHTML=mixerPreviewHTML();
+  el=document.getElementById('plate-summary-portia_plate_builder'); if(el&&base==='portia_plate_builder') el.innerHTML=plateSummaryHTML();
+  el=document.getElementById('designer-summary-portia_truck_design'); if(el&&base==='portia_truck_design') el.innerHTML=designerSummaryHTML();
+  el=document.getElementById('price-summary-portia_price_the_plate'); if(el&&base==='portia_price_the_plate') el.innerHTML=priceSummaryHTML();
 }
 /* Share one item (Web Share API, clipboard fallback, "Copied!" feedback) */
 function shareText(text){
@@ -138,16 +279,6 @@ function openMenu(){
 document.addEventListener('click',function(e){
   if(e.target.closest('#menu-open')){openMenu();return}
   if(e.target.closest('#menu-close')||e.target.closest('#menu-backdrop')){closeMenu();return}
-  var ml=e.target.closest('.menu-link');
-  if(ml){
-    var sc=ml.getAttribute('data-scroll');
-    if(sc) pendingScroll=sc;
-    closeMenu();
-    /* same-hash tap (already on that layer): switch + scroll directly */
-    var href=ml.getAttribute('href')||'';
-    if(href===(location.hash||'')){showLayer(layerFromHash())}
-    return;
-  }
   if(e.target.closest('#progress-hide')){
     var pr=$('#progress'), pill=$('#progress-pill');
     if(pr) pr.classList.add('hidden');
@@ -161,6 +292,35 @@ document.addEventListener('click',function(e){
     return;
   }
 });
+/* ---------- ONE delegated nav handler for every layer link ----------
+   Menu links, bottom nav, shortcut cards, hero buttons, home-progress links and
+   chapter jump links all go through here: close the menu, then drive showLayer
+   directly instead of depending on the hash actually changing. A tap on the
+   layer you are already on still does something visible (scroll to top + flash). */
+document.addEventListener('click',function(e){
+  var a=e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var href=a.getAttribute('href');
+  if(!href||href==='#') return;
+  if(a.closest('#zoom')) return;
+  var target=layerFromHash(href);
+  var sc=a.getAttribute('data-scroll');
+  if(sc) pendingScroll=sc;
+  e.preventDefault();
+  closeMenu();
+  if(href===(location.hash||'')){
+    showLayer(target);
+    if(!sc) flashLayer(target);
+    return;
+  }
+  location.hash=href; /* hashchange fires showLayer */
+});
+function flashLayer(id){
+  var el=document.querySelector('.layer[data-layer="'+id+'"]');
+  if(!el) return;
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+  setTimeout(function(){el.classList.remove('flash')},950);
+}
 document.addEventListener('keydown',function(e){if(e.key==='Escape')closeMenu()});
 
 /* ---------- layered navigation (hash routing) ---------- */
@@ -181,10 +341,31 @@ var LAYERS={
 var renderedLayers={};
 var currentLayer='home';
 var pendingScroll=null;
-function layerFromHash(){
-  var h=(location.hash||'#home').replace('#','');
-  if(/^ch[1-9]$/.test(h)){pendingScroll=h; return 'questions'}
-  return LAYERS[h]?h:'home';
+function layerFromHash(h){
+  var hash=(h==null?location.hash||'#home':h).replace('#','');
+  if(/^ch[1-9]$/.test(hash)){pendingScroll=hash; return 'questions'}
+  return LAYERS[hash]?hash:'home';
+}
+function applyPendingScroll(){
+  if(!pendingScroll) return;
+  var id=pendingScroll; pendingScroll=null;
+  var el=document.getElementById(id);
+  if(!el) return;
+  /* Instant jump: smooth scrolling a 60,000px page takes seconds and, worse,
+     lazy images loading above the target move it mid-scroll, so a single
+     scrollIntoView lands thousands of pixels short. Re-apply while the layout
+     settles, and stop the moment the user scrolls herself. */
+  el.scrollIntoView({behavior:'instant',block:'start'});
+  var attempts=0, lastY=window.scrollY;
+  var iv=setInterval(function(){
+    attempts++;
+    var el2=document.getElementById(id);
+    if(!el2||attempts>4){clearInterval(iv);return}
+    if(Math.abs(window.scrollY-lastY)>60){clearInterval(iv);return}
+    var top=el2.getBoundingClientRect().top;
+    if(Math.abs(top-230)>40) el2.scrollIntoView({behavior:'instant',block:'start'});
+    lastY=window.scrollY;
+  },500);
 }
 function showLayer(id){
   if(!LAYERS[id]) id='home';
@@ -193,13 +374,8 @@ function showLayer(id){
   $$('.bottomnav a').forEach(function(x){x.classList.toggle('on', x.getAttribute('data-layer')===id)});
   if(!renderedLayers[id]||LAYERS[id].always){LAYERS[id].render(); renderedLayers[id]=true}
   safeRender(updateProgress,'updateProgress');
-  /* Defer so the browser's own anchor jump (from a #hash link) finishes first;
-     otherwise the anchor scroll lands the layer heading under the sticky top bar. */
-  setTimeout(function(){window.scrollTo(0,0)},0);
-  if(pendingScroll){
-    var t=document.getElementById(pendingScroll); pendingScroll=null;
-    if(t) setTimeout(function(){t.scrollIntoView()},60);
-  }
+  if(pendingScroll){applyPendingScroll()}
+  else window.scrollTo({top:0,behavior:'instant'});
 }
 window.addEventListener('hashchange',function(){showLayer(layerFromHash())});
 
@@ -232,6 +408,14 @@ function openLogoZoom(sheet, idx){
   whole.type='button'; whole.textContent='Whole sheet';
   whole.addEventListener('click',function(){zoomReset(); $('#zoom-cap').textContent='Sheet '+sheet+' \u2014 whole sheet'});
   btns.appendChild(whole);
+  /* picking a logo here feeds the live website preview (Picks + Home) */
+  var useIt=document.createElement('button');
+  useIt.type='button'; useIt.textContent='♥ Use the '+s.logos[idx]+' logo on my website';
+  useIt.addEventListener('click',function(){
+    save('portia_logo_pick', s.logos[idx], 'pick');
+    toast('Your logo: '+s.logos[idx]+' ✓ — see it in your live preview!');
+  });
+  btns.appendChild(useIt);
   s.logos.forEach(function(name,i){
     var b=document.createElement('button');
     b.type='button'; b.textContent='Zoom in on the '+name+' logo';
@@ -302,6 +486,7 @@ function renderHome(){
     return '<a class="shortcut-card" href="#'+c.layer+'"><span class="shortcut-icon">'+c.icon+'</span><span><strong>'+esc(c.title)+'</strong><small>'+esc(c.blurb)+'</small></span><span class="shortcut-arrow">→</span></a>';
   }).join('');
   updateHomeProgress();
+  renderPreview();
 }
 
 /* ---------- showcases + blend grids ---------- */
@@ -382,17 +567,22 @@ function renderMenuEditor(){
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t.matches('textarea[data-qkey]')){
+    setSaveState('Saving…');
     save(t.getAttribute('data-qkey'), t.value, 'text');
     var q=t.closest('.q'); if(q) q.classList.toggle('answered', t.value.trim()!=='');
+    var ss=$('#save-state');
+    if(ss){ss.classList.remove('flash');void ss.offsetWidth;ss.classList.add('flash')}
   }
 });
 document.addEventListener('click',function(e){
-  var c=e.target.closest('.chip');
+  var c=e.target.closest('.chip[data-qkey]');
   if(c){
     var key=c.getAttribute('data-qkey'); var val=c.getAttribute('data-chip');
     var cur=[]; try{cur=JSON.parse(getVal(key)||'[]')}catch(err){cur=[]}
     var i=cur.indexOf(val);
-    if(i>=0){cur.splice(i,1);c.classList.remove('on')} else {cur.push(val);c.classList.add('on')}
+    if(i>=0){cur.splice(i,1);c.classList.remove('on');toast('Removed: '+val)}
+    else {cur.push(val);c.classList.add('on');toast('Picked: '+val+' ✓')}
+    pulse(c);
     save(key, JSON.stringify(cur), 'pick');
     var q=c.closest('.q'); if(q) q.classList.toggle('answered', cur.length>0);
     return;
@@ -476,12 +666,17 @@ function renderSites(){
 /* ---------- This or That picks ---------- */
 function pickGroupHTML(title, sub, cfg, isMulti, extraHTML, shareItems){
   var cur = isMulti ? (getObj(cfg.key)||[]) : getVal(cfg.key);
+  var isFontGroup = cfg.key===(B.picks.fonts&&B.picks.fonts.key);
+  var isPaletteGroup = cfg.key===(B.picks.palettes&&B.picks.palettes.key);
   var html='<div class="card"><h3>'+esc(title)+'</h3>'+(sub?'<p>'+esc(sub)+'</p>':'')+(extraHTML||'')+'<div class="chips">';
   cfg.options.forEach(function(o){
     var label = (typeof o==='object') ? o.name+' — '+o.price : o;
     var val = (typeof o==='object') ? o.name : o;
     var on = isMulti ? (cur.indexOf(val)>=0) : (cur===val);
-    html+='<button type="button" class="chip'+(on?' on':'')+'" data-pick="'+esc(cfg.key)+'" data-val="'+esc(val)+'" data-multi="'+(isMulti?'1':'0')+'">'+esc(label)+'</button>';
+    var chipStyle='', chipLabel=esc(label);
+    if(isFontGroup) chipStyle=' style="font-family:'+fontOf(val)+';font-weight:'+(FONT_WEIGHTS[val]||'700')+'"';
+    if(isPaletteGroup){var pc=paletteOf(val);chipLabel='<span class="swatch" style="background:'+pc.bg+'"></span>'+esc(label)}
+    html+='<button type="button" class="chip'+(on?' on':'')+'" data-pick="'+esc(cfg.key)+'" data-val="'+esc(val)+'" data-multi="'+(isMulti?'1':'0')+'"'+chipStyle+'>'+chipLabel+'</button>';
     if(shareItems) html+='<button type="button" class="btn share-btn" data-share-text="I love the '+esc(val)+(typeof o==='object'?' ('+esc(o.price)+')':'')+' from Porsha\u2019s Pots and Pans Catering!">↗ Share</button>';
   });
   html+='</div></div>';
@@ -489,7 +684,7 @@ function pickGroupHTML(title, sub, cfg, isMulti, extraHTML, shareItems){
 }
 function renderPicks(){
   var P=B.picks;
-  var html='<h2>This or That — Porsha Picks</h2><img src="assets/scene-picks.webp" alt="Porsha picking her favourites" loading="lazy"><p>Tap what you like. You can pick more than one where it says so. Everything you pick saves.</p>';
+  var html='<h2>This or That — Porsha Picks</h2><img src="assets/scene-picks.webp" alt="Porsha picking her favourites" loading="lazy"><p>Tap what you like. You can pick more than one where it says so. Everything you pick saves.</p><div id="live-preview-full"></div>';
   html+=pickGroupHTML('Pick your font','The lettering for your logo, your menu, your truck.',P.fonts,false);
   html+=pickGroupHTML('Pick your colours','Your brand colours — everywhere.',P.palettes,false);
   html+=pickGroupHTML('Pick your truck wrap','How the truck looks rolling down the street.',P.trucks,false,
@@ -507,20 +702,24 @@ function renderPicks(){
       return '<button type="button" class="chip'+(on?' on':'')+'" data-pick="portia_brand_ideas" data-val="'+esc(b)+'" data-multi="1">'+esc(b)+'</button>';
     }).join('')+'</div></div>';
   $('#picks').innerHTML=html;
+  renderPreview();
 }
 document.addEventListener('click',function(e){
   var p=e.target.closest('[data-pick]');
   if(!p) return;
   var key=p.getAttribute('data-pick'), val=p.getAttribute('data-val'), multi=p.getAttribute('data-multi')==='1';
+  pulse(p);
   if(multi){
     var cur=getObj(key)||[];
     var i=cur.indexOf(val);
-    if(i>=0){cur.splice(i,1);p.classList.remove('on')}else{cur.push(val);p.classList.add('on')}
+    if(i>=0){cur.splice(i,1);p.classList.remove('on');toast('Removed: '+val)}
+    else{cur.push(val);p.classList.add('on');toast('Picked: '+val+' ✓')}
     saveComplex(key,cur,'pick');
   }else{
     var siblings=p.parentElement.querySelectorAll('[data-pick="'+key+'"]');
     siblings.forEach(function(s){s.classList.remove('on')});
     p.classList.add('on');
+    toast('Picked: '+val+' ✓');
     save(key,val,'pick');
   }
 });
@@ -589,7 +788,7 @@ function renderGames(){
       d.groups.forEach(function(gr){
         inner+='<h4>'+esc(gr.name)+'</h4>'+chipRow(g.key+'::'+gr.name, gr.items, cur[gr.name]||'', false);
       });
-      inner+='<p id="plate-summary-'+g.key+'"></p>';
+      inner+='<p id="plate-summary-'+g.key+'">'+plateSummaryHTML()+'</p>';
     }
     else if(g.kind==='wheel'){
       inner='<div class="wheel" id="wheel-'+g.key+'"></div><p style="text-align:center"><button type="button" class="btn gold" id="spin-'+g.key+'">🎡 Spin the Specials Wheel</button></p><p id="wheel-result-'+g.key+'" style="text-align:center;font-size:24px">'+(getVal(g.key)?'Your special: <strong>'+esc(getVal(g.key))+'</strong>':'')+'</p>';
@@ -602,7 +801,7 @@ function renderGames(){
       inner='<p>Mix a logo: pick a symbol, a colour, and a font.</p><h4>Symbol</h4>'+chipRow(g.key+'::symbol', d.symbols, cur2.symbol||'', false)+
         '<h4>Colour</h4>'+chipRow(g.key+'::color', d.colors, cur2.color||'', false)+
         '<h4>Font</h4>'+chipRow(g.key+'::font', d.fonts, cur2.font||'', false)+
-        '<p id="mixer-preview-'+g.key+'"></p>';
+        '<p id="mixer-preview-'+g.key+'">'+mixerPreviewHTML()+'</p>';
     }
     else if(g.kind==='flip-cards'){
       var claimed=getObj(g.key)||[];
@@ -646,7 +845,8 @@ function renderGames(){
         '<h4>Wrap</h4>'+chipRow(g.key+'::wrap', d.wraps, cur3.wrap||'', false)+
         '<h4>Sign</h4>'+chipRow(g.key+'::sign', d.signs, cur3.sign||'', false)+
         '<h4>Serving window</h4>'+chipRow(g.key+'::window', d.windows, cur3.window||'', false)+
-        '<h4>Music</h4>'+chipRow(g.key+'::music', d.music, cur3.music||'', false);
+        '<h4>Music</h4>'+chipRow(g.key+'::music', d.music, cur3.music||'', false)+
+        '<p id="designer-summary-'+g.key+'">'+designerSummaryHTML()+'</p>';
     }
     else if(g.kind==='price-it'){
       var cur4=getObj(g.key)||{};
@@ -654,6 +854,7 @@ function renderGames(){
       d.dishes.forEach(function(dish){
         inner+='<h4>'+esc(dish.name)+'</h4>'+chipRow(g.key+'::'+dish.name, dish.options, cur4[dish.name]||'', false);
       });
+      inner+='<p id="price-summary-'+g.key+'">'+priceSummaryHTML()+'</p>';
     }
     else if(g.kind==='fortune'){
       inner='<p>Shake the magic pot and see what it says:</p><p style="text-align:center"><button type="button" class="btn gold" id="shake-'+g.key+'" style="font-size:44px;padding:10px 26px">🫕 Shake!</button></p><p id="fortune-result-'+g.key+'" style="text-align:center;font-size:24px">'+(getVal(g.key)?'Your fortune: <strong>'+esc(getVal(g.key))+'</strong>':'')+'</p>';
@@ -722,30 +923,34 @@ document.addEventListener('click',function(e){
   var p=e.target.closest('[data-gpick]');
   if(p){
     var key=p.getAttribute('data-gpick'), val=p.getAttribute('data-val'), multi=p.getAttribute('data-multi')==='1';
+    pulse(p);
     if(key.indexOf('::')>=0){
       var parts=key.split('::'), base=parts[0], field=parts[1];
       var cur=getObj(base)||{};
       if(multi){
         cur[field]=cur[field]||[];
         var i=cur[field].indexOf(val);
-        if(i>=0){cur[field].splice(i,1);p.classList.remove('on')}else{cur[field].push(val);p.classList.add('on')}
+        if(i>=0){cur[field].splice(i,1);p.classList.remove('on');toast('Removed: '+val)}else{cur[field].push(val);p.classList.add('on');toast('Picked: '+val+' ✓')}
       }else{
         var sib=p.parentElement.querySelectorAll('[data-gpick="'+key+'"]');
         sib.forEach(function(s){s.classList.remove('on')});
         p.classList.add('on'); cur[field]=val;
+        toast('Picked: '+val+' ✓');
       }
       saveComplex(base,cur,'game');
+      updateGameSummaries(base);
       return;
     }
     if(multi){
       var arr=getObj(key)||[];
       var j=arr.indexOf(val);
-      if(j>=0){arr.splice(j,1);p.classList.remove('on')}else{arr.push(val);p.classList.add('on')}
+      if(j>=0){arr.splice(j,1);p.classList.remove('on');toast('Removed: '+val)}else{arr.push(val);p.classList.add('on');toast('Picked: '+val+' ✓')}
       saveComplex(key,arr,'game');
     }else{
       var sib2=p.parentElement.querySelectorAll('[data-gpick="'+key+'"]');
       sib2.forEach(function(s){s.classList.remove('on')});
       p.classList.add('on');
+      toast('Picked: '+val+' ✓');
       save(key,val,'game');
       if(key.indexOf('portia_truck_quiz_q')===0) updateQuizResult();
       if(key==='portia_mood_today') updateMoodResult();
@@ -1258,6 +1463,7 @@ function renderRead(){
     if(o){picksList.push('<p><strong>'+esc(label)+':</strong> '+esc(Array.isArray(o)?o.join(', '):JSON.stringify(o))+'</p>');any=true}
   }
   addPick('portia_sample_site_pick','My website pick');
+  addPick('portia_logo_pick','My logo');
   addPick('portia_font_pick','My font'); addPick('portia_palette_pick','My colours');
   addPick('portia_truck_pick','My truck wrap'); addPick('portia_sign_pick','My storefront sign');
   addPick('portia_plate_pick','My plate style'); addPick('portia_tagline_pick','My tagline');
