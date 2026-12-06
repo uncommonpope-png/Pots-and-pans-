@@ -17,17 +17,17 @@
   textarea,input,select{font:inherit;font-weight:700}
   .wrap{max-width:980px;margin:0 auto;padding:0 16px 80px}
   /* sticky menu */
-  .menubar{position:sticky;top:0;z-index:50;background:#111;color:#fff;padding:8px 10px;display:flex;gap:8px;overflow-x:auto;white-space:nowrap;align-items:center}
+  .menubar{position:sticky;top:0;z-index:50;background:#111;color:#fff;padding:8px 10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;row-gap:8px}
   .menubar a{color:#ffd6ea;text-decoration:none;font-size:17px;padding:6px 10px;border:2px solid #ff5da2;border-radius:999px}
   .menubar a:hover{background:#ff5da2;color:#fff}
   .menubar .brand{color:#fff;font-size:18px;margin-right:4px}
   /* progress tracker */
-  .progress{position:sticky;top:48px;z-index:49;background:#ffe3f1;border-bottom:3px solid #111;padding:10px 14px}
+  .progress{background:#ffe3f1;border-bottom:3px solid #111;padding:10px 14px}
   .progress .row{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:19px}
   .bar{height:22px;border:3px solid #111;border-radius:999px;background:#fff;overflow:hidden;margin-top:6px}
   .bar>i{display:block;height:100%;background:linear-gradient(90deg,#ff5da2,#f5b301);width:0%}
-  .chapters-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-  .dot{border:2px solid #111;border-radius:999px;padding:2px 10px;font-size:16px;background:#fff}
+  .chapters-dots{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;margin-top:8px;padding-bottom:4px}
+  .dot{border:2px solid #111;border-radius:999px;padding:2px 10px;font-size:16px;background:#fff;white-space:nowrap;flex-shrink:0}
   .dot.done{background:#111;color:#fff}
   /* hero */
   .hero{background:#111;color:#fff;border-radius:22px;padding:26px 22px;margin-top:18px;border:3px solid #111;box-shadow:6px 6px 0 #ff5da2}
@@ -106,44 +106,121 @@
   .lakeema{background:#ffe9a8;border:3px dashed #111;border-radius:16px;padding:14px;margin:12px 0}
   .speak{background:#e6d6ff;border:3px solid #111;border-radius:16px;padding:14px;margin:12px 0}
   .menu-item{border:2px solid #111;border-radius:12px;padding:10px;margin:8px 0;background:#fff}
+
+  /* slim menu bar + dropdown panel */
+  .menu-btn{background:#ff5da2;color:#fff;border:3px solid #fff;border-radius:999px;padding:10px 16px;font-size:20px;flex:1 1 100%}
+  .menu-pct{color:#ffd76a;font-size:18px;white-space:nowrap;margin-left:auto}
+  .menu-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:89;display:none}
+  .menu-backdrop.open{display:block}
+  .menu-panel{position:fixed;top:104px;left:12px;right:12px;max-width:640px;margin:0 auto;max-height:70vh;overflow-y:auto;background:#fff;color:#111;border:3px solid #111;border-radius:20px;box-shadow:6px 6px 0 #ff5da2;z-index:90;display:none;padding:14px}
+  .menu-panel.open{display:block}
+  .menu-panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:0;background:#fff;padding-bottom:8px;border-bottom:3px solid #111}
+  .menu-link{display:block;color:#111;text-decoration:none;border:2px solid #111;border-radius:12px;padding:10px 12px;margin:8px 0;background:#fffdf7}
+  .menu-link small{display:block;font-weight:600;color:#555;font-size:17px}
+  .menu-link:hover{background:#ffe3f1}
+  /* progress hide + floating pill */
+  .progress.hidden{display:none}
+  .progress-pill{position:fixed;right:14px;bottom:84px;z-index:80;background:#111;color:#fff;border:3px solid #ff5da2;border-radius:999px;padding:10px 18px;font-size:19px;display:none;box-shadow:3px 3px 0 #ff5da2}
+  .progress-pill.show{display:block}
+  .share-btn{background:#fff;color:#111;border:2px solid #111;border-radius:999px;padding:6px 14px;font-size:18px;margin:6px 4px 6px 0;box-shadow:2px 2px 0 #111}
+  .site-img{width:100%;border:3px solid #111}
+  .zoom-stage{width:96vw;max-width:640px;max-height:70vh;overflow:hidden;border:4px solid #fff;border-radius:14px;background:#000;display:flex;align-items:center;justify-content:center}
+  .zoom-stage img{max-width:100%;max-height:70vh;border:none;border-radius:0;transition:transform .25s ease}
+  .zoom-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px;max-width:96vw}
+  .zoom-btns button{background:#fff;color:#111;border:3px solid #ff5da2;border-radius:999px;padding:8px 14px;font-size:18px}
+
+  /* layered app */
+  body{overflow-x:hidden}
+  .wrap{padding-bottom:110px}
+  .layer{display:none}
+  .layer.active{display:block}
+  .layer h2, #chapters .card, .card{scroll-margin-top:230px}
+  .layer.active{display:block}
+  .bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:70;background:#111;display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom))}
+  .bottomnav a{color:#ffd6ea;text-decoration:none;font-size:17px;font-weight:800;padding:10px 4px;border-radius:12px;text-align:center;flex:1}
+  .bottomnav a.on{background:#ff5da2;color:#fff}
+  .shortcut-card{display:flex;align-items:center;gap:12px;background:#fff;border:3px solid #111;border-radius:18px;box-shadow:4px 4px 0 #111;padding:16px;margin:14px 0;text-decoration:none;color:#111}
+  .shortcut-card small{display:block;font-weight:600;color:#555;font-size:17px}
+  .shortcut-icon{font-size:34px}
+  .shortcut-arrow{margin-left:auto;font-size:28px;color:#c2187a}
+  .home-progress p{margin:.4em 0}
+  section,.card,.q,.game,.hero{scroll-margin-top:112px}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
 <body>
 <nav class="menubar" id="menubar" aria-label="Soul Log menu">
   <span class="brand">📖 Porsha's Soul Log</span>
-  <a href="#hero">Start</a><a href="#world">Porsha's World</a><a href="#chapters">Questions</a><a href="#logos">144 Logos</a><a href="#sites">Websites</a><a href="#picks">Picks</a><a href="#playtime">Playtime</a><a href="#merch">Merch</a><a href="#shop">Shop</a><a href="#journal">Journal</a><a href="#planner">Planner</a><a href="#affirmations">Affirmations</a><a href="#read">Read My Soul Log</a>
+  <button type="button" class="menu-btn" id="menu-open" aria-expanded="false">☰ Menu — tap to jump anywhere</button>
+  <span class="menu-pct" id="menu-pct">0%</span>
 </nav>
+<div class="menu-backdrop" id="menu-backdrop"></div>
+<div class="menu-panel" id="menu-panel" role="dialog" aria-label="Soul Log menu">
+  <div class="menu-panel-head"><strong>SOUL LOG MENU — tap to jump anywhere</strong><button type="button" class="btn" id="menu-close">✕ Close</button></div>
+  <a class="menu-link" href="#read">📖 Read my Soul Log so far <small>See everything you have answered and picked, all in one place.</small></a>
+  <a class="menu-link" href="#home">Start — Porsha's Soul Log <small>The beginning — your genie Lakeema says hello.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch1">Chapter 1 — First, Your Story <small>Where Porsha comes from — her people, her city, who taught her to cook.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch2">Chapter 2 — Porsha's Food <small>Her dishes, her plates, and the menu she is building.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch3">Chapter 3 — Let's Talk Money <small>Prices, pans, deposits, and how people pay her.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch4">Chapter 4 — Where the Truck Rolls <small>Where the truck parks, the storefront, and her hours.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch5">Chapter 5 — Parties, Weddings &amp; Pans That Travel <small>Catering and big events — weddings, church, reunions.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch6">Chapter 6 — Porsha's Logo &amp; Look <small>Her colours, her style, and the logo ideas.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch7">Chapter 7 — Porsha's People <small>Her customers, her phone, and how folks reach her.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch8">Chapter 8 — Home on the Internet <small>What her website should have on it.</small></a>
+  <a class="menu-link" href="#questions" data-scroll="ch9">Chapter 9 — Three Wishes <small>Her dreams — for the business, for Memphis, for herself.</small></a>
+  <a class="menu-link" href="#logos">Logos <small>All the logo ideas — tap any sheet to zoom in close.</small></a>
+  <a class="menu-link" href="#sites">Websites <small>Sample websites — pick the one you love, or a mix.</small></a>
+  <a class="menu-link" href="#picks">Picks — This or That <small>Fonts, colours, truck wrap, dishes, taglines — tap what you like.</small></a>
+  <a class="menu-link" href="#playtime">Playtime <small>Games — spin, play, and pick while you fill it out.</small></a>
+  <a class="menu-link" href="#merch">Merch <small>T-shirts and merch with her logos on them.</small></a>
+  <a class="menu-link" href="#shop">Shop <small>Her merch shop — what would you buy first?</small></a>
+  <a class="menu-link" href="#journal">Journal <small>Write what is on your heart — her own journal pages.</small></a>
+  <a class="menu-link" href="#planner">Planner <small>Her calendar — dates, truck days, and big events.</small></a>
+  <a class="menu-link" href="#affirmations">Affirmations <small>Words to speak over her brand, every day.</small></a>
+</div>
 <div class="progress" id="progress" role="status">
-  <div class="row"><span id="progress-text">0 of 140 questions answered · 0%</span><span class="save-state" id="save-state">Saved on this phone ✓</span></div>
+  <div class="row"><span id="progress-text">0 questions answered · 0%</span><span><button type="button" class="btn dark" id="progress-hide" style="padding:4px 14px;font-size:17px">Hide ▲</button> <span class="save-state" id="save-state">Saved on this phone ✓</span></span></div>
   <div class="bar"><i id="progress-fill"></i></div>
   <div class="chapters-dots" id="chapters-dots"></div>
 </div>
+<button type="button" class="progress-pill" id="progress-pill">My progress: 0%</button>
 <div class="wrap">
-  <section class="hero" id="hero"></section>
-  <section id="world"></section>
-  <section id="blend"></section>
-  <main id="chapters"></main>
-  <section id="logos"></section>
-  <section id="sites"></section>
-  <section id="picks"></section>
-  <section id="playtime"></section>
-  <section id="merch"></section>
-  <section id="shop"></section>
-  <section id="journal"></section>
-  <section id="planner"></section>
-  <section id="affirmations"></section>
-  <section id="read"></section>
-  <section id="send"></section>
+  <div class="layer" id="layer-home" data-layer="home">
+    <section class="hero" id="hero"></section>
+    <section id="home-progress"></section>
+    <section id="home-shortcuts"></section>
+    <section id="world"></section>
+    <section id="blend"></section>
+  </div>
+  <div class="layer" id="layer-questions" data-layer="questions"><main id="chapters"></main></div>
+  <div class="layer" id="layer-logos" data-layer="logos"><section id="logos"></section></div>
+  <div class="layer" id="layer-sites" data-layer="sites"><section id="sites"></section></div>
+  <div class="layer" id="layer-picks" data-layer="picks"><section id="picks"></section></div>
+  <div class="layer" id="layer-playtime" data-layer="playtime"><section id="playtime"></section></div>
+  <div class="layer" id="layer-merch" data-layer="merch"><section id="merch"></section></div>
+  <div class="layer" id="layer-shop" data-layer="shop"><section id="shop"></section></div>
+  <div class="layer" id="layer-journal" data-layer="journal"><section id="journal"></section></div>
+  <div class="layer" id="layer-planner" data-layer="planner"><section id="planner"></section></div>
+  <div class="layer" id="layer-affirmations" data-layer="affirmations"><section id="affirmations"></section></div>
+  <div class="layer" id="layer-read" data-layer="read"><section id="read"></section><section id="send"></section></div>
   <footer class="footer" id="footer"></footer>
 </div>
+<nav class="bottomnav" aria-label="Soul Log quick nav">
+  <a href="#home" data-layer="home">🏠 Home</a>
+  <a href="#questions" data-layer="questions">❓ Questions</a>
+  <a href="#logos" data-layer="logos">🎨 Logos</a>
+  <a href="#playtime" data-layer="playtime">🎮 Playtime</a>
+  <a href="#read" data-layer="read">📖 Read</a>
+</nav>
 <div class="zoom" id="zoom" role="dialog" aria-modal="true">
-  <img id="zoom-img" alt="">
+  <div class="zoom-stage" id="zoom-stage"><img id="zoom-img" alt=""></div>
   <div class="cap" id="zoom-cap"></div>
-  <button id="zoom-close" class="btn">Close ✕</button>
+  <div class="zoom-btns" id="zoom-btns"></div>
+  <button id="zoom-close" class="btn">✕ Done</button>
 </div>
 <div class="toast" id="toast"></div>
 <script src="content.js"></script>
+<script src="content-additions.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

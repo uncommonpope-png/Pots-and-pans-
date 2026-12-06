@@ -70,6 +70,31 @@ function saveComplex(key,obj,type){
 }
 function getVal(key){return answers[key]||''}
 function getObj(key){try{return JSON.parse(answers[key]||'null')}catch(e){return null}}
+/* Display a saved answer as clean text: chip answers are stored as JSON arrays like ["Waffle Sunday"] */
+function displayVal(v){
+  if(v==null) return '';
+  var t=String(v).trim();
+  if(t.charAt(0)==='['){
+    try{var arr=JSON.parse(t); if(Array.isArray(arr)) return arr.join(', ')}catch(e){}
+  }
+  return String(v);
+}
+/* Share one item (Web Share API, clipboard fallback, "Copied!" feedback) */
+function shareText(text){
+  function copied(){toast('Copied! \u2713')}
+  if(navigator.share){
+    navigator.share({text:text}).catch(function(){
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(copied).catch(function(){toast('Copy didn\u2019t work \u2014 long-press to copy')})}
+      else toast('Sharing isn\u2019t available here');
+    });
+  }else if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(copied).catch(function(){toast('Copy didn\u2019t work \u2014 long-press to copy')});
+  }else toast('Sharing isn\u2019t available here');
+}
+document.addEventListener('click',function(e){
+  var s=e.target.closest('[data-share-text]');
+  if(s) shareText(s.getAttribute('data-share-text'));
+});
 
 /* ---------- progress tracker ---------- */
 function chapterAnswered(ch){
@@ -84,6 +109,9 @@ function updateProgress(){
   var pct=total?Math.round(done/total*100):0;
   $('#progress-text').textContent=done+' of '+total+' questions answered · '+pct+'%';
   $('#progress-fill').style.width=pct+'%';
+  var pill=$('#progress-pill'); if(pill) pill.textContent='My progress: '+pct+'%';
+  var mp=$('#menu-pct'); if(mp) mp.textContent=pct+'%';
+  updateHomeProgress();
   var dots=$('#chapters-dots'); dots.innerHTML='';
   B.chapters.forEach(function(ch){
     var a=chapterAnswered(ch);
@@ -94,11 +122,132 @@ function updateProgress(){
   });
 }
 
-/* ---------- zoom overlay ---------- */
-function openZoom(src,cap){
-  var z=$('#zoom'); $('#zoom-img').src=src; $('#zoom-cap').textContent=cap||''; z.classList.add('open');
+/* ---------- menu panel + progress hide/show ---------- */
+function closeMenu(){
+  var p=$('#menu-panel'), b=$('#menu-backdrop');
+  if(p) p.classList.remove('open');
+  if(b) b.classList.remove('open');
+  var btn=$('#menu-open'); if(btn) btn.setAttribute('aria-expanded','false');
 }
-$('#zoom-close').addEventListener('click',function(){$('#zoom').classList.remove('open')});
+function openMenu(){
+  var p=$('#menu-panel'), b=$('#menu-backdrop');
+  if(p) p.classList.add('open');
+  if(b) b.classList.add('open');
+  var btn=$('#menu-open'); if(btn) btn.setAttribute('aria-expanded','true');
+}
+document.addEventListener('click',function(e){
+  if(e.target.closest('#menu-open')){openMenu();return}
+  if(e.target.closest('#menu-close')||e.target.closest('#menu-backdrop')){closeMenu();return}
+  var ml=e.target.closest('.menu-link');
+  if(ml){
+    var sc=ml.getAttribute('data-scroll');
+    if(sc) pendingScroll=sc;
+    closeMenu();
+    /* same-hash tap (already on that layer): switch + scroll directly */
+    var href=ml.getAttribute('href')||'';
+    if(href===(location.hash||'')){showLayer(layerFromHash())}
+    return;
+  }
+  if(e.target.closest('#progress-hide')){
+    var pr=$('#progress'), pill=$('#progress-pill');
+    if(pr) pr.classList.add('hidden');
+    if(pill) pill.classList.add('show');
+    return;
+  }
+  if(e.target.closest('#progress-pill')){
+    var pr2=$('#progress'), pill2=$('#progress-pill');
+    if(pr2) pr2.classList.remove('hidden');
+    if(pill2) pill2.classList.remove('show');
+    return;
+  }
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeMenu()});
+
+/* ---------- layered navigation (hash routing) ---------- */
+var LAYERS={
+  home:{render:function(){safeRender(renderHero,'renderHero');safeRender(renderWorld,'renderWorld');safeRender(renderHome,'renderHome')}},
+  questions:{render:function(){safeRender(renderChapters,'renderChapters')}},
+  logos:{render:function(){safeRender(renderLogos,'renderLogos')}},
+  sites:{render:function(){safeRender(renderSites,'renderSites')}},
+  picks:{render:function(){safeRender(renderPicks,'renderPicks')}},
+  playtime:{render:function(){safeRender(renderGames,'renderGames')}},
+  merch:{render:function(){safeRender(renderMerch,'renderMerch')}},
+  shop:{render:function(){safeRender(renderShop,'renderShop')}},
+  journal:{render:function(){safeRender(renderJournal,'renderJournal')}},
+  planner:{render:function(){safeRender(renderPlanner,'renderPlanner')}},
+  affirmations:{render:function(){safeRender(renderAffirmations,'renderAffirmations')}},
+  read:{render:function(){safeRender(renderRead,'renderRead')},always:true}
+};
+var renderedLayers={};
+var currentLayer='home';
+var pendingScroll=null;
+function layerFromHash(){
+  var h=(location.hash||'#home').replace('#','');
+  if(/^ch[1-9]$/.test(h)){pendingScroll=h; return 'questions'}
+  return LAYERS[h]?h:'home';
+}
+function showLayer(id){
+  if(!LAYERS[id]) id='home';
+  currentLayer=id;
+  $$('.layer').forEach(function(el){el.classList.toggle('active', el.getAttribute('data-layer')===id)});
+  $$('.bottomnav a').forEach(function(x){x.classList.toggle('on', x.getAttribute('data-layer')===id)});
+  if(!renderedLayers[id]||LAYERS[id].always){LAYERS[id].render(); renderedLayers[id]=true}
+  safeRender(updateProgress,'updateProgress');
+  /* Defer so the browser's own anchor jump (from a #hash link) finishes first;
+     otherwise the anchor scroll lands the layer heading under the sticky top bar. */
+  setTimeout(function(){window.scrollTo(0,0)},0);
+  if(pendingScroll){
+    var t=document.getElementById(pendingScroll); pendingScroll=null;
+    if(t) setTimeout(function(){t.scrollIntoView()},60);
+  }
+}
+window.addEventListener('hashchange',function(){showLayer(layerFromHash())});
+
+/* ---------- zoom overlay ---------- */
+function zoomReset(){
+  var im=$('#zoom-img');
+  im.style.transform='scale(1)'; im.style.transformOrigin='50% 50%';
+}
+function openZoom(src,cap){
+  zoomReset();
+  var z=$('#zoom'); $('#zoom-img').src=src; $('#zoom-cap').textContent=cap||'';
+  var btns=$('#zoom-btns'); if(btns) btns.innerHTML='';
+  z.classList.add('open');
+}
+/* Per-logo zoom: the 4 logos on a sheet sit in a 2x2 grid; scale the sheet ~2.1x
+   centred on the tapped logo's quadrant (top-left, top-right, bottom-left, bottom-right). */
+var ZOOM_ORIGINS=['25% 25%','75% 25%','25% 75%','75% 75%'];
+function openLogoZoom(sheet, idx){
+  var s=null;
+  B.logoSheets.forEach(function(x){if(x.sheet===sheet) s=x});
+  if(!s||!s.logos[idx]) return;
+  var src='assets/logo-sheet-'+sheet+'.webp';
+  var im=$('#zoom-img');
+  im.src=src;
+  im.style.transform='scale(2.1)';
+  im.style.transformOrigin=ZOOM_ORIGINS[idx]||'50% 50%';
+  $('#zoom-cap').textContent='Sheet '+sheet+' \u2014 '+s.logos[idx];
+  var btns=$('#zoom-btns'); btns.innerHTML='';
+  var whole=document.createElement('button');
+  whole.type='button'; whole.textContent='Whole sheet';
+  whole.addEventListener('click',function(){zoomReset(); $('#zoom-cap').textContent='Sheet '+sheet+' \u2014 whole sheet'});
+  btns.appendChild(whole);
+  s.logos.forEach(function(name,i){
+    var b=document.createElement('button');
+    b.type='button'; b.textContent='Zoom in on the '+name+' logo';
+    b.addEventListener('click',function(){
+      im.style.transform='scale(2.1)'; im.style.transformOrigin=ZOOM_ORIGINS[i];
+      $('#zoom-cap').textContent='Sheet '+sheet+' \u2014 '+name;
+    });
+    btns.appendChild(b);
+  });
+  $('#zoom').classList.add('open');
+}
+document.addEventListener('click',function(e){
+  var lb=e.target.closest('[data-logo-sheet]');
+  if(lb) openLogoZoom(parseInt(lb.getAttribute('data-logo-sheet'),10), parseInt(lb.getAttribute('data-logo-idx'),10));
+});
+$('#zoom-close').addEventListener('click',function(){$('#zoom').classList.remove('open'); zoomReset()});
 $('#zoom').addEventListener('click',function(e){if(e.target.id==='zoom')$('#zoom').classList.remove('open')});
 function imgBtn(src,cap,label){
   return '<button type="button" data-zoom="'+esc(src)+'" data-cap="'+esc(cap||'')+'"><img src="'+esc(src)+'" alt="'+esc(label||cap||'')+'" loading="lazy"><span>'+esc(label||cap||'')+'</span></button>';
@@ -117,9 +266,42 @@ function renderHero(){
     '<p class="genie">'+esc(h.genieLine)+'</p>'+
     '<p>'+esc(h.intro)+'</p>'+
     '<img src="'+esc(h.image)+'" alt="Betty Plush plushie cooking mac and cheese in a pot labelled Porsha\u2019s Pots and Pans, with fried chicken and greens in the pan" loading="lazy">'+
+    '<p><em>Your genie, Lakeema Hendricks \u2014 she is the one asking you all of this, with love.</em></p>'+
+    '<img src="assets/genie.webp" alt="Lakeema Hendricks as your genie" loading="lazy">'+
+    '<img src="assets/genie-pot.webp" alt="Lakeema the genie popping out of Porsha\u2019s best pot" loading="lazy" style="margin-top:10px">'+
     '<p><span class="badge">PLT 222</span><span class="badge">BETTY PLUSH</span><span class="badge">SOUL COLLECTION AGENCY</span></p>'+
-    '<p><a class="btn" href="#chapters" style="display:inline-block;text-decoration:none;padding:10px 20px">Start my Soul Log →</a> '+
-    '<a class="btn dark" href="#read" style="display:inline-block;text-decoration:none;padding:10px 20px">Read my Soul Log so far</a></p>';
+    '<p><a class="btn" href="#questions" style="display:inline-block;text-decoration:none;padding:10px 20px">Start my Soul Log →</a> '+
+    '<a class="btn dark" href="#read" style="display:inline-block;text-decoration:none;padding:10px 20px">📖 Read my Soul Log so far</a></p>'+
+    '<div class="card gold"><a href="#sites" style="display:block;text-decoration:none;color:#111;font-size:24px">See the '+B.sampleSites.length+' sample websites \u2014 pick the one you love →</a><p style="color:#111">Whole different looks for Porsha\u2019s home on the internet, each with a full menu and prices.</p></div>';
+}
+
+/* ---------- home layer: progress summary + shortcut cards ---------- */
+function updateHomeProgress(){
+  var el=$('#home-progress'); if(!el) return;
+  var total=0,done=0;
+  B.chapters.forEach(function(ch){total+=ch.questions.length; done+=chapterAnswered(ch)});
+  var pct=total?Math.round(done/total*100):0;
+  el.innerHTML='<div class="card gold home-progress"><p><strong>You have answered '+done+' of '+total+' questions \u00b7 '+pct+'%</strong></p><p>Every answer saves on this phone as you type \u2014 leave and come back, it is still here.</p><p><a class="btn" href="#questions" style="display:inline-block;text-decoration:none;padding:10px 20px">Keep answering →</a> <a class="btn dark" href="#read" style="display:inline-block;text-decoration:none;padding:10px 20px">📖 Read my Soul Log so far</a></p></div>';
+}
+function renderHome(){
+  var el=$('#home-shortcuts'); if(!el) return;
+  var cards=[
+    {layer:'questions',icon:'\u2753',title:'Questions \u2014 all 9 chapters',blurb:'Your story, your food, your money, your truck, your wishes.'},
+    {layer:'logos',icon:'🎨',title:(B.logoSheets.length*4)+' Logos',blurb:'Every logo idea with your name on it \u2014 tap to zoom in close.'},
+    {layer:'sites',icon:'🌐',title:'Sample Websites',blurb:B.sampleSites.length+' whole websites to pick from \u2014 find the one you love.'},
+    {layer:'picks',icon:'👉',title:'Picks \u2014 This or That',blurb:'Fonts, colours, truck wrap, dishes, taglines.'},
+    {layer:'playtime',icon:'🎮',title:'Playtime',blurb:(B.games.play.length+B.games.arcade.length)+' games \u2014 spin the wheel, play, and have fun.'},
+    {layer:'merch',icon:'👕',title:'Merch',blurb:'T-shirts and merch with your logos on them.'},
+    {layer:'shop',icon:'🛍️',title:'Shop',blurb:'Your merch shop \u2014 what would you buy first?'},
+    {layer:'journal',icon:'📓',title:'Journal',blurb:'Write what is on your heart.'},
+    {layer:'planner',icon:'📅',title:'Planner',blurb:'Your calendar \u2014 dates, truck days, big events.'},
+    {layer:'affirmations',icon:'✨',title:'Affirmations',blurb:'Words to speak over your brand.'},
+    {layer:'read',icon:'📖',title:'Read my Soul Log so far',blurb:'Everything you answered and picked, all in one place.'}
+  ];
+  el.innerHTML='<h2>Jump anywhere in your Soul Log</h2>'+cards.map(function(c){
+    return '<a class="shortcut-card" href="#'+c.layer+'"><span class="shortcut-icon">'+c.icon+'</span><span><strong>'+esc(c.title)+'</strong><small>'+esc(c.blurb)+'</small></span><span class="shortcut-arrow">→</span></a>';
+  }).join('');
+  updateHomeProgress();
 }
 
 /* ---------- showcases + blend grids ---------- */
@@ -167,6 +349,11 @@ function renderChapters(){
       html+='</div>';
     });
     if(ch.id==='ch2'){
+      html+='<img src="assets/scene-menu-board.webp" alt="Porsha\u2019s menu board" loading="lazy">';
+      if(B.dishGallery&&B.dishGallery.length){
+        html+='<div class="card"><h3>Dish photos \u2014 tap one to look close</h3><div class="grid">'+
+          B.dishGallery.map(function(d){return imgBtn(d.image, d.name+(d.price?' \u2014 '+d.price:''), d.name+(d.price?' \u2014 '+d.price:''))}).join('')+'</div></div>';
+      }
       html+='<div class="card pink"><h3>Build your menu, dish by dish</h3><div id="menu-editor"></div>'+
         '<input id="menu-name" placeholder="Dish name" style="width:100%;padding:10px;border:2px solid #111;border-radius:12px;margin:6px 0">'+
         '<input id="menu-price" placeholder="Price (like $14)" style="width:100%;padding:10px;border:2px solid #111;border-radius:12px;margin:6px 0">'+
@@ -174,11 +361,13 @@ function renderChapters(){
         '<button type="button" class="btn" id="menu-add">+ Add this dish to my menu</button></div>';
     }
     if(ch.id==='ch6'){
-      html+='<div class="card gold"><h3>Logo Gallery — inside Chapter 6</h3><p>One hundred forty-four logo ideas, all with Porsha&rsquo;s name on them. Tap any sheet to zoom in and look close.</p><div id="logo-gallery-ch6"></div></div>';
+      html+='<div class="card gold"><h3>Logo Gallery — inside Chapter 6</h3><p>'+(B.logoSheets.length*4)+' logo ideas, all with Porsha&rsquo;s name on them. Tap any sheet to zoom in and look close.</p><div id="logo-gallery-ch6"></div></div>';
     }
     html+='</section>';
   });
   $('#chapters').innerHTML=html;
+  var ch6=$('#logo-gallery-ch6');
+  if(ch6) ch6.innerHTML=logoGalleryHTML(B.logoSheets.slice(0,6))+'<p><a class="btn" href="#logos" style="display:inline-block;text-decoration:none;padding:10px 20px">See all '+(B.logoSheets.length*4)+' logos →</a></p>';
   renderMenuEditor();
 }
 function renderMenuEditor(){
@@ -227,31 +416,52 @@ document.addEventListener('click',function(e){
 });
 
 /* ---------- logos ---------- */
-function logoGalleryHTML(){
-  return B.logoSheets.map(function(s){
-    return '<div class="card"><h3>Sheet '+s.sheet+' of 36</h3><div class="sheet">'+
+var logoShown=6;
+function logoGalleryHTML(sheets){
+  var list=sheets||B.logoSheets;
+  var total=B.logoSheets.length;
+  return list.map(function(s){
+    return '<div class="card"><h3>Sheet '+s.sheet+' of '+total+'</h3><div class="sheet">'+
       s.logos.map(function(name,i){
         var src='assets/logo-sheet-'+s.sheet+'.webp';
-        return '<button type="button" data-zoom="'+esc(src)+'" data-cap="Sheet '+s.sheet+' — '+esc(name)+'"><img src="'+esc(src)+'" alt="'+esc(name)+'" loading="lazy"><span>'+esc(name)+'</span></button>';
-      }).join('')+'</div></div>';
+        return '<button type="button" data-logo-sheet="'+s.sheet+'" data-logo-idx="'+i+'" data-cap="Sheet '+s.sheet+' \u2014 '+esc(name)+'"><img src="'+esc(src)+'" alt="'+esc(name)+'" loading="lazy"><span>'+esc(name)+'</span></button>';
+      }).join('')+'</div>'+
+      '<p><button type="button" class="btn share-btn" data-share-text="I love logo sheet '+s.sheet+' ('+esc(s.logos.join(', '))+') for Porsha\u2019s Pots and Pans Catering!">↗ Share this logo sheet</button></p></div>';
   }).join('');
 }
 function renderLogos(){
-  $('#logos').innerHTML='<h2>Full Logo Gallery — 144 logos</h2><p>Every sheet is tappable — tap to zoom in and look at each logo close. Pick your favourites in Chapter 6.</p>'+logoGalleryHTML();
-  var ch6=$('#logo-gallery-ch6'); if(ch6) ch6.innerHTML=logoGalleryHTML();
+  var totalLogos=B.logoSheets.length*4;
+  var shown=B.logoSheets.slice(0,logoShown);
+  var html='<h2>Full Logo Gallery \u2014 '+totalLogos+' logos</h2><p>Every sheet is tappable \u2014 tap a logo to zoom right in on that one logo, close up. Pick your favourites in Chapter 6.</p><div id="logo-gallery-list">'+logoGalleryHTML(shown)+'</div>';
+  if(logoShown<B.logoSheets.length) html+='<p style="text-align:center"><button type="button" class="btn" id="logos-more">Show more sheets ('+logoShown+' of '+B.logoSheets.length+' shown) ↓</button></p>';
+  else html+='<p style="text-align:center">That\u2019s all '+B.logoSheets.length+' sheets \u2014 '+totalLogos+' logos! 🎉</p>';
+  $('#logos').innerHTML=html;
+  var ch6=$('#logo-gallery-ch6');
+  if(ch6) ch6.innerHTML=logoGalleryHTML(B.logoSheets.slice(0,6))+'<p><a class="btn" href="#logos" style="display:inline-block;text-decoration:none;padding:10px 20px">See all '+totalLogos+' logos →</a></p>';
+  var more=$('#logos-more');
+  if(more) more.addEventListener('click',function(){
+    var from=logoShown;
+    logoShown=Math.min(B.logoSheets.length,logoShown+6);
+    var list=$('#logo-gallery-list');
+    if(list) list.insertAdjacentHTML('beforeend', logoGalleryHTML(B.logoSheets.slice(from,logoShown)));
+    if(logoShown>=B.logoSheets.length){more.parentElement.innerHTML='<p style="text-align:center">That\u2019s all '+B.logoSheets.length+' sheets \u2014 '+totalLogos+' logos! 🎉</p>'}
+    else more.textContent='Show more sheets ('+logoShown+' of '+B.logoSheets.length+' shown) ↓';
+  });
 }
 
 /* ---------- sample websites ---------- */
 function renderSites(){
-  var html='<h2>Porsha&rsquo;s Home on the Internet — 5 sample websites</h2><p>Each one is a whole different feel, with a full sample menu and starter prices. Pick the one you love — or a mix.</p>';
+  var html='<h2>Porsha&rsquo;s Home on the Internet — '+B.sampleSites.length+' sample websites</h2><p>Each one is a whole different feel, with a full sample menu and starter prices. Pick the one you love — or a mix.</p>';
   B.sampleSites.forEach(function(s){
-    html+='<div class="card"><h3>No. '+s.n+' — '+esc(s.name)+'</h3><p><em>'+esc(s.tag)+'</em></p>';
-    if(s.image) html+='<img src="'+esc(s.image)+'" alt="'+esc(s.name)+'" loading="lazy">';
+    html+='<div class="card"><h3>No. '+s.n+' — '+esc(s.name)+'</h3>';
+    if(s.image) html+='<img class="site-img" src="'+esc(s.image)+'" alt="'+esc(s.name)+'" loading="lazy">';
+    html+='<p><em>'+esc(s.tag)+'</em></p>';
     (s.menu||[]).forEach(function(sec){
       html+='<h4>'+esc(sec.section)+'</h4>';
       html+=sec.items.map(function(it){return '<p>• '+esc(it.name)+' — <strong>'+esc(it.price)+'</strong></p>'}).join('');
     });
     if(s.note) html+='<p><em>'+esc(s.note)+'</em></p>';
+    html+='<p><button type="button" class="btn share-btn" data-share-text="I love the '+esc(s.name)+' sample website (No. '+s.n+') for Porsha\u2019s Pots and Pans Catering!">↗ Share this website</button></p>';
     html+='</div>';
   });
   var pk=B.picks.sampleSite;
@@ -264,27 +474,30 @@ function renderSites(){
 }
 
 /* ---------- This or That picks ---------- */
-function pickGroupHTML(title, sub, cfg, isMulti){
+function pickGroupHTML(title, sub, cfg, isMulti, extraHTML, shareItems){
   var cur = isMulti ? (getObj(cfg.key)||[]) : getVal(cfg.key);
-  var html='<div class="card"><h3>'+esc(title)+'</h3>'+(sub?'<p>'+esc(sub)+'</p>':'')+'<div class="chips">';
+  var html='<div class="card"><h3>'+esc(title)+'</h3>'+(sub?'<p>'+esc(sub)+'</p>':'')+(extraHTML||'')+'<div class="chips">';
   cfg.options.forEach(function(o){
     var label = (typeof o==='object') ? o.name+' — '+o.price : o;
     var val = (typeof o==='object') ? o.name : o;
     var on = isMulti ? (cur.indexOf(val)>=0) : (cur===val);
     html+='<button type="button" class="chip'+(on?' on':'')+'" data-pick="'+esc(cfg.key)+'" data-val="'+esc(val)+'" data-multi="'+(isMulti?'1':'0')+'">'+esc(label)+'</button>';
+    if(shareItems) html+='<button type="button" class="btn share-btn" data-share-text="I love the '+esc(val)+(typeof o==='object'?' ('+esc(o.price)+')':'')+' from Porsha\u2019s Pots and Pans Catering!">↗ Share</button>';
   });
   html+='</div></div>';
   return html;
 }
 function renderPicks(){
   var P=B.picks;
-  var html='<h2>This or That — Porsha Picks</h2><p>Tap what you like. You can pick more than one where it says so. Everything you pick saves.</p>';
+  var html='<h2>This or That — Porsha Picks</h2><img src="assets/scene-picks.webp" alt="Porsha picking her favourites" loading="lazy"><p>Tap what you like. You can pick more than one where it says so. Everything you pick saves.</p>';
   html+=pickGroupHTML('Pick your font','The lettering for your logo, your menu, your truck.',P.fonts,false);
   html+=pickGroupHTML('Pick your colours','Your brand colours — everywhere.',P.palettes,false);
-  html+=pickGroupHTML('Pick your truck wrap','How the truck looks rolling down the street.',P.trucks,false);
-  html+=pickGroupHTML('Pick your storefront sign','The sign over the door.',P.signs,false);
+  html+=pickGroupHTML('Pick your truck wrap','How the truck looks rolling down the street.',P.trucks,false,
+    '<div class="grid">'+imgBtn('assets/truck-sheet-1.webp','Truck wrap sheet 1','Truck wrap sheet 1')+imgBtn('assets/truck-sheet-2.webp','Truck wrap sheet 2','Truck wrap sheet 2')+'</div>');
+  html+=pickGroupHTML('Pick your storefront sign','The sign over the door.',P.signs,false,
+    '<div class="grid">'+imgBtn('assets/sign-sheet-1.webp','Storefront sign sheet 1','Storefront sign sheet 1')+imgBtn('assets/sign-sheet-2.webp','Storefront sign sheet 2','Storefront sign sheet 2')+'</div>');
   html+=pickGroupHTML('Pick your plate style','How the food looks when it goes out.',P.plates,false);
-  html+=pickGroupHTML('Pick your dishes','Tap every dish that belongs on a Porsha menu. (Pick as many as you like.)',P.dishes,true);
+  html+=pickGroupHTML('Pick your dishes','Tap every dish that belongs on a Porsha menu. (Pick as many as you like.)',P.dishes,true,'',true);
   html+=pickGroupHTML('Pick your tagline','The words under your name.',P.taglines,false);
   html+=pickGroupHTML('Pick your heritage touches','The pieces of your culture and your people that live in the brand. (Pick as many as you like.)',P.heritage,true);
   html+='<div class="card purple"><h3>More brand ideas</h3><p>Tap the ones you want to try one day:</p><div class="chips">'+
@@ -367,7 +580,7 @@ function updateQuizResult(){
   }
 }
 function renderGames(){
-  var html='<h2>Playtime — 18 games</h2><p>Play, pick, and have fun while you fill it out. Every game result saves as one of your picks.</p>';
+  var html='<h2>Playtime — '+(B.games.play.length+B.games.arcade.length)+' games</h2><p>Play, pick, and have fun while you fill it out. Every game result saves as one of your picks.</p>';
   B.games.play.forEach(function(g){
     var d=g.data, inner='';
     if(g.kind==='plate-builder'){
@@ -1025,13 +1238,13 @@ function renderAffirmations(){
 function renderRead(){
   var total=0, done=0;
   B.chapters.forEach(function(ch){total+=ch.questions.length; done+=chapterAnswered(ch)});
-  var html='<h2>Read My Soul Log So Far</h2><div class="card"><p><strong>'+done+' of '+total+' questions answered.</strong></p>';
+  var html='<h2>Read My Soul Log So Far</h2><img src="assets/scene-read.webp" alt="Reading Porsha\u2019s Soul Log" loading="lazy"><div class="card"><p><strong>You have answered '+done+' of '+total+' questions.</strong></p><p id="read-summary">Counting your picks…</p>';
   var any=false;
   B.chapters.forEach(function(ch){
     var items=[];
     ch.questions.forEach(function(q){
       var v=getVal(q.key);
-      if(v&&v.trim()!==''){items.push('<p><strong>'+esc(q.text)+'</strong><br>'+esc(v)+'</p>');any=true}
+      if(v&&v.trim()!==''){items.push('<p><strong>'+esc(q.text)+'</strong><br>'+esc(displayVal(v))+'</p>');any=true}
     });
     if(items.length) html+='<h3>Chapter '+ch.n+' — '+esc(ch.title)+'</h3>'+items.join('');
   });
@@ -1074,8 +1287,10 @@ function renderRead(){
     any=true;
     html+='<h3>My Planner</h3>'+calendarEvents.map(function(ev){return '<p><strong>'+esc(ev.date)+'</strong> · '+esc(ev.kind)+' — '+esc(ev.title)+'</p>'}).join('');
   }
-  if(!any) html+='<p>Nothing written yet — answer a question above and it will appear here, like magic.</p>';
+  if(!any) html+='<p>Nothing saved yet — when you answer a question or tap a pick anywhere in this Soul Log, your answers and picks will appear right here in this Read section.</p>';
   html+='</div>';
+  var picksMade=(picksList.length||0)+(menuItems.length?1:0)+(journalEntries.length?1:0)+(calendarEvents.length?1:0);
+  html=html.replace('Counting your picks…','You have answered '+done+' of '+total+' questions · '+picksMade+' picks made.');
   $('#read').innerHTML=html;
   renderSend();
 }
@@ -1103,7 +1318,7 @@ function buildSummary(){
   B.chapters.forEach(function(ch){
     ch.questions.forEach(function(q){
       var v=getVal(q.key);
-      if(v&&v.trim()!=='') lines.push('Q: '+q.text+'\nA: '+v);
+      if(v&&v.trim()!=='') lines.push('Q: '+q.text+'\nA: '+displayVal(v));
     });
   });
   ['portia_sample_site_pick','portia_font_pick','portia_palette_pick','portia_truck_pick','portia_sign_pick','portia_plate_pick','portia_tagline_pick','portia_tee_pick'].forEach(function(k){
@@ -1116,14 +1331,21 @@ function buildSummary(){
 
 /* ---------- footer + init ---------- */
 function renderFooter(){
-  $('#footer').innerHTML='<p class="big">'+esc(B.footer)+'</p><p>140 questions, one genie — Lakeema Hendricks — and one Porsha — and one hundred forty-four logos with Porsha&rsquo;s name on them.</p><p>Betty Plush · 222 · Soul Collection Agency · A.G.M · PLT</p>';
+  $('#footer').innerHTML='<img src="assets/scene-closing.webp" alt="The closing scene \u2014 Porsha\u2019s story continues" loading="lazy">'+
+    '<img src="assets/genie.webp" alt="Lakeema Hendricks, your genie" loading="lazy" style="margin-top:10px">'+
+    '<img src="assets/genie-pot.webp" alt="Lakeema the genie in Porsha\u2019s pot" loading="lazy" style="margin-top:10px">'+
+    '<p class="big">'+esc(B.footer)+'</p><p>'+(function(){var t=0;B.chapters.forEach(function(c){t+=c.questions.length});return t})()+' questions, one genie — Lakeema Hendricks — and one Porsha — and '+(B.logoSheets.length*4)+' logos with Porsha&rsquo;s name on them.</p><p>Betty Plush · 222 · Soul Collection Agency · A.G.M · PLT</p>';
 }
+function safeRender(fn,name){try{fn()}catch(e){console.error('Render failed: '+name,e)}}
 function init(){
   loadLocal();
-  renderHero(); renderWorld(); renderChapters(); renderLogos(); renderSites();
-  renderPicks(); renderGames(); renderMerch(); renderShop(); renderJournal();
-  renderPlanner(); renderAffirmations(); renderRead(); renderFooter(); updateProgress();
-  loadFromServer().then(function(){renderChapters();renderLogos();renderSites();renderPicks();renderGames();renderMerch();renderShop();renderJournal();renderPlanner();renderRead();updateProgress()});
+  safeRender(renderFooter,'renderFooter');
+  showLayer(layerFromHash());
+  loadFromServer().then(function(){
+    /* saved answers may have changed: re-render the open layer, others render fresh on first open */
+    renderedLayers[currentLayer]=false;
+    showLayer(currentLayer);
+  });
 }
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init)}else{init()}
 })();
