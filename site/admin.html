@@ -50,9 +50,23 @@
         if(!res.body||!res.body.ok){document.getElementById('status').textContent='Error: '+JSON.stringify(res.body).slice(0,200);return}
         document.getElementById('status').textContent='Loaded ✓';
         render(res.body);
+        loadPhotos(tok);
       })
       .catch(function(err){document.getElementById('status').textContent='Network error: '+err.message});
   });
+  function loadPhotos(tok){
+    fetch(API+'/api/admin/photos?limit=100',{headers:{'Authorization':'Bearer '+tok}})
+      .then(function(r){return r.json()}).then(function(d){
+        if(!d||!d.ok||!(d.photos||[]).length) return;
+        var out=document.getElementById('out');
+        var html='<h2>Photos ('+d.photos.length+')</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">';
+        d.photos.forEach(function(p){
+          html+='<div class="card"><img src="'+p.data_url+'" style="width:100%;border-radius:12px" alt=""><p>'+esc(p.caption||'')+'<br><small>'+esc((p.visitor_id||'').slice(0,8))+'… · '+esc(p.kind)+' · '+(p.menu_item_id?('dish '+esc(p.menu_item_id)+' · '):'')+esc(p.created_at||'')+'</small></p></div>';
+        });
+        html+='</div>';
+        out.insertAdjacentHTML('beforeend',html);
+      }).catch(function(){});
+  }
   function render(d){
     var out=document.getElementById('out');
     var html='<h2>Visitors ('+d.visitors.length+')</h2>';

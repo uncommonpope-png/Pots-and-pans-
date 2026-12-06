@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porsha's Pots and Pans Catering — My Website</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:20px;font-weight:700;line-height:1.45;background:#fff6fa;color:#1a1a1a}
+  img{max-width:100%;height:auto;display:block;border-radius:14px}
+  h1,h2,h3{line-height:1.15;margin:.4em 0}
+  h1{font-size:44px} h2{font-size:34px} h3{font-size:26px}
+  p{margin:.5em 0}
+  a{color:#c2187a}
+  .wrap{max-width:980px;margin:0 auto;padding:0 16px 60px}
+  .topbar{background:#111;color:#fff;padding:10px 14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:18px}
+  .topbar a{color:#ffd6ea;text-decoration:none;border:2px solid #ff5da2;border-radius:999px;padding:6px 12px}
+  .btn{background:#ff5da2;color:#fff;border:3px solid #111;border-radius:999px;padding:10px 20px;box-shadow:3px 3px 0 #111;cursor:pointer;font:inherit;font-weight:800;text-decoration:none;display:inline-block}
+  .btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}
+  .btn.dark{background:#111}
+  .hero{border-radius:22px;padding:30px 22px;margin-top:18px;border:3px solid #111;box-shadow:6px 6px 0 #ff5da2;text-align:center}
+  .hero .logo{font-size:40px;font-weight:900;line-height:1.15}
+  .hero .tag{font-size:22px;font-weight:700;margin-top:8px;opacity:.95}
+  .card{background:#fff;border:3px solid #111;border-radius:20px;box-shadow:5px 5px 0 #111;padding:18px;margin:18px 0}
+  .card.pink{background:#ffd6ea}.card.gold{background:#ffe9a8}.card.teal{background:#cdeee6}.card.purple{background:#e6d6ff}
+  .menu-list{list-style:none;padding:0;margin:.4em 0}
+  .menu-list li{padding:10px 0;border-bottom:2px dashed #ccc}
+  .menu-list li:last-child{border-bottom:none}
+  .menu-list .price{float:right;font-weight:900}
+  .dish-photo{max-width:260px;margin:8px 0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:640px){.grid{grid-template-columns:1fr}h1{font-size:34px}h2{font-size:28px}}
+  .photo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .photo-card{border:3px solid #111;border-radius:14px;background:#fff;padding:10px}
+  .photo-card p{margin:.4em 0;font-size:18px}
+  .footer{background:#111;color:#fff;border-radius:22px;padding:24px;margin-top:26px;text-align:center}
+  .footer .big{color:#ff9ec7;font-size:26px}
+  .badge{display:inline-block;background:#f5b301;color:#111;border:3px solid #111;border-radius:999px;padding:4px 12px;margin:3px 6px 3px 0;font-size:17px}
+  .hint{font-size:17px;color:#555}
+  .note{background:#ffe9a8;border:3px dashed #111;border-radius:16px;padding:14px;margin:18px 0}
+  .fresh{font-size:17px;color:#0a8a4b}
+  @media(max-width:640px){.photo-grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="topbar"><span>🍲 <strong>Porsha's Pots and Pans</strong> — my website</span><span style="margin-left:auto" id="top-links"></span></div>
+<div class="wrap" id="site"><p>Loading your website…</p></div>
+<script>
+(function(){
+'use strict';
+var API='https://pots-pans-bible-api.uncommonpope.workers.dev';
+var params=new URLSearchParams(location.search);
+var visitor=params.get('v')||localStorage.getItem('ppb_visitor')||'';
+if(visitor) localStorage.setItem('ppb_visitor',visitor);
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+var PALETTE_COLORS={
+  'Bubblegum Pink & Black':{bg:'#ff5da2',ink:'#ffffff',accent:'#111111',soft:'#ffd6ea'},
+  'Gold & Cream Southern':{bg:'#f5b301',ink:'#3a2a00',accent:'#7a5b00',soft:'#fff3d6'},
+  'Teal & Copper Diner':{bg:'#2a9d8f',ink:'#ffffff',accent:'#b87333',soft:'#cdeee6'},
+  'Royal Purple & Gold':{bg:'#7b2fbe',ink:'#ffffff',accent:'#f5b301',soft:'#e6d6ff'},
+  'Neon Nights':{bg:'#1a0033',ink:'#ffffff',accent:'#c9a7ff',soft:'#2a0a4a'},
+  'Fresh Garden Green':{bg:'#2e7d4f',ink:'#ffffff',accent:'#f5b301',soft:'#d8f0dd'},
+  'Kente Royalty':{bg:'#b8860b',ink:'#111111',accent:'#c0392b',soft:'#ffe9a8'}
+};
+var FONT_FAMILIES={
+  'Fancy Script':"'Snell Roundhand','Brush Script MT','Segoe Script',cursive",
+  'Bubblegum Bold':"'Arial Rounded MT Bold','Trebuchet MS',sans-serif",
+  'Classic Serif':"Georgia,'Times New Roman',serif",
+  'Retro Diner':"Impact,'Arial Black',sans-serif",
+  'Handwritten Marker':"'Comic Sans MS','Segoe Print','Bradley Hand',cursive",
+  'Modern Clean':"system-ui,'Helvetica Neue',Arial,sans-serif"
+};
+var FONT_WEIGHTS={'Bubblegum Bold':'900','Retro Diner':'900','Modern Clean':'400'};
+var DISH_PRICES={'Oxtail Plate':'$19','Chicken & Waffles':'$14','Shrimp & Grits':'$15','Smoked Turkey Leg':'$13','Gumbo':'$9/$14','Nashville Hot Chicken Sandwich':'$12','Fried Green Tomatoes':'$8','Sweet Potato Pie Slice':'$5','Hoppin\' John & Black-Eyed Peas':'$9','Candied Yams':'$6','Banana Pudding':'$5','Red Velvet Cake Slice':'$6'};
+function paletteOf(n){return PALETTE_COLORS[n]||{bg:'#ff5da2',ink:'#ffffff',accent:'#111111',soft:'#ffd6ea'}}
+function fontOf(n){return FONT_FAMILIES[n]||'inherit'}
+function displayVal(v){
+  if(v==null) return '';
+  var t=String(v).trim();
+  if(t.charAt(0)==='['){try{var a=JSON.parse(t); if(Array.isArray(a)) return a.join(', ')}catch(e){}}
+  return String(v);
+}
+function getObj(ans,k){try{return JSON.parse(ans[k]||'null')}catch(e){return null}}
+function photoURL(p){
+  if(!p) return '';
+  if(p.data_url) return p.data_url;
+  return API+'/api/photo/'+encodeURIComponent(p.id);
+}
+var lastSig='';
+function load(){
+  var local={answers:{},menu:[],photos:[]};
+  try{
+    var c=JSON.parse(localStorage.getItem('ppb_cache')||'{}');
+    local.answers=c.answers||{}; local.menu=c.menu||[]; local.photos=c.photos||[];
+  }catch(e){}
+  if(!visitor){render(local.answers,local.menu,local.photos,true);return}
+  fetch(API+'/api/answers?visitor_id='+encodeURIComponent(visitor)).then(function(r){return r.json()}).then(function(d){
+    var answers=local.answers, menu=local.menu;
+    if(d&&d.answers){
+      d.answers.forEach(function(a){
+        if(a.answer_type==='menu'&&a.question_key==='portia_menu_items'){try{menu=JSON.parse(a.answer_text)}catch(e){}}
+        else answers[a.question_key]=a.answer_text;
+      });
+    }
+    return fetch(API+'/api/photos?visitor_id='+encodeURIComponent(visitor)).then(function(r){return r.json()}).then(function(pd){
+      var photos=(pd&&pd.photos&&pd.photos.length)?pd.photos:local.photos;
+      render(answers,menu,photos,false);
+    }).catch(function(){render(answers,menu,local.photos,false)});
+  }).catch(function(){render(local.answers,local.menu,local.photos,true)});
+}
+function render(answers,menu,photos,offline){
+  var sig=JSON.stringify(answers)+JSON.stringify(menu)+(photos||[]).map(function(p){return p.id}).join(',');
+  var changed=sig!==lastSig; lastSig=sig;
+  var pal=paletteOf(answers['portia_palette_pick']||'');
+  var font=answers['portia_font_pick']||'';
+  var fontStyle=font?('font-family:'+fontOf(font)+';font-weight:'+(FONT_WEIGHTS[font]||'700')+';'):'';
+  var logoName=answers['portia_logo_pick']||'PORSHA\u2019S POTS AND PANS';
+  var mix=getObj(answers,'portia_logo_mix')||{};
+  var logoMark='🍲';
+  if(mix.symbol){logoMark={'Crown':'👑','Heart':'♥','Star':'⭐','Music':'🎵','Flower':'🌸','Magic Pot':'🫕'}[mix.symbol]||'🍲'}
+  var tagline=answers['portia_tagline_pick']||'Memphis soul food, made with love';
+  var sitePick=answers['portia_sample_site_pick']||'';
+  var dishes=getObj(answers,'portia_dish_pick')||[];
+  var truck=answers['portia_truck_pick']||'';
+  var sign=answers['portia_sign_pick']||'';
+  var plate=answers['portia_plate_pick']||'';
+  var special=answers['portia_wheel_special']||'';
+  var dessert=answers['portia_dessert_wheel']||'';
+  var truckImg=/Neon|Graffiti|Music/i.test(truck)?'assets/truck-sheet-2.webp':'assets/truck-sheet-1.webp';
+  var signImg=/Neon|Lightbox|Marquee|Blade/i.test(sign)?'assets/sign-sheet-2.webp':'assets/sign-sheet-1.webp';
+  var myPhotos=(photos||[]).filter(function(p){return p.kind==='photo'});
+  var story=[
+    ['How it started',answers['ch1_q03']],
+    ['Who taught her to cook',answers['ch1_q04']],
+    ['What makes her food hers',answers['ch1_q05']],
+    ['The story behind the name',answers['ch1_q09']],
+    ['What Memphis means to her cooking',answers['ch1_q13']]
+  ].filter(function(x){return x[1]&&String(x[1]).trim()!==''});
+  var html='';
+  html+='<div class="note"><strong>🌐 This is your website being built, Porsha.</strong> Every pick you make in your Soul Log — a colour, a font, a dish, a truck wrap — builds this page. Pick pink number seven, then pink number twelve, and watch it change until it feels like yours. <span class="fresh" id="fresh-note">'+(changed?'Updated just now ✓':'')+'</span>'+(offline?' <em>(Showing what is saved on this phone — back online it syncs with Lakeema.)</em>':'')+'</div>';
+  html+='<div class="hero" style="background:'+pal.bg+';color:'+pal.ink+'"><div class="logo" style="'+fontStyle+'">'+logoMark+' '+esc(logoName)+'</div><div class="tag" style="'+fontStyle+'">'+esc(tagline)+'</div>'+
+    (sitePick?'<p style="'+fontStyle+'">Website style: '+esc(sitePick)+'</p>':'')+
+    '<p><span class="badge">PLT 222</span><span class="badge">BETTY PLUSH</span><span class="badge">MEMPHIS, TN</span></p></div>';
+  html+='<p style="text-align:center"><button type="button" class="btn" id="refresh-site">🔄 Refresh my website</button> <a class="btn dark" href="index.html'+(visitor?'?v='+encodeURIComponent(visitor):'')+'">📖 Back to my Soul Log</a></p>';
+  if(story.length){
+    html+='<div class="card"><h2>Our Story</h2>'+story.map(function(s){
+      return '<p><strong>'+esc(s[0])+':</strong><br>'+esc(displayVal(s[1]))+'</p>';
+    }).join('')+'</div>';
+  }else{
+    html+='<div class="card"><h2>Our Story</h2><p>Porsha\u2019s Pots and Pans Catering — Memphis soul food, made with love. Started in 2020, downtown Memphis, food truck and storefront. <em>(Answer Chapter 1 in your Soul Log and your story shows up right here.)</em></p></div>';
+  }
+  html+='<div class="card pink"><h2>🍽️ The Menu</h2>';
+  var anyDish=false;
+  if(dishes.length){
+    anyDish=true;
+    html+='<ul class="menu-list">'+dishes.map(function(name){
+      return '<li>'+esc(name)+'<span class="price">'+esc(DISH_PRICES[name]||'')+'</span></li>';
+    }).join('')+'</ul>';
+  }
+  if(menu.length){
+    anyDish=true;
+    menu.forEach(function(m){
+      var ph='';
+      if(m.photoUrl) ph='<img class="dish-photo" src="'+esc(m.photoUrl)+'" alt="'+esc(m.name)+'" loading="lazy">';
+      else if(m.photo) ph='<img class="dish-photo" src="'+API+'/api/photo/'+encodeURIComponent(m.photo)+'" alt="'+esc(m.name)+'" loading="lazy">';
+      html+='<div style="border-top:2px dashed #ccc;padding-top:10px">'+ph+'<p><strong>'+esc(m.name)+'</strong> <span class="price" style="float:right;font-weight:900">'+esc(m.price||'')+'</span>'+(m.desc?'<br>'+esc(m.desc):'')+'</p></div>';
+    });
+  }
+  if(!anyDish) html+='<p>No dishes picked yet — <em>pick your dishes in your Soul Log (Picks) or build your own menu in Chapter 2, and they land right here.</em></p>';
+  if(special) html+='<p>🎡 <strong>This week\u2019s special:</strong> '+esc(special)+'</p>';
+  if(dessert) html+='<p>🍰 <strong>Dessert special:</strong> '+esc(dessert)+'</p>';
+  if(plate) html+='<p><strong>Served:</strong> '+esc(plate)+'</p>';
+  html+='</div>';
+  if(myPhotos.length){
+    html+='<div class="card"><h2>📸 From Porsha\u2019s Kitchen</h2><div class="photo-grid">'+myPhotos.map(function(p){
+      return '<div class="photo-card"><img src="'+photoURL(p)+'" alt="'+esc(p.caption||'My photo')+'" loading="lazy"><p>'+esc(p.caption||'My photo')+'</p></div>';
+    }).join('')+'</div></div>';
+  }
+  html+='<div class="card teal"><h2>🚚 The Truck &amp; The Storefront</h2><div class="grid">'+
+    '<figure style="margin:0"><img src="'+truckImg+'" alt="Food truck wrap" loading="lazy"><figcaption>'+(truck?esc(truck):'Truck wrap — pick one in your Soul Log')+'</figcaption></figure>'+
+    '<figure style="margin:0"><img src="'+signImg+'" alt="Storefront sign" loading="lazy"><figcaption>'+(sign?esc(sign):'Storefront sign — pick one in your Soul Log')+'</figcaption></figure></div></div>';
+  if(mix.symbol){
+    html+='<div class="card purple"><h2>✨ My Mixed Logo</h2><p>Your mixed logo: <strong style="color:'+({'Bubblegum Pink':'#ff5da2','Gold':'#f5b301','Teal':'#2a9d8f','Royal Purple':'#7b2fbe','Neon Purple':'#c9a7ff','Fresh Green':'#2e7d4f','Kente Gold':'#b8860b'}[mix.color]||'#ff5da2')+';'+(mix.font?('font-family:'+fontOf(mix.font)+';'):'')+'">'+logoMark+' '+(mix.symbol||'')+' '+(mix.color||'')+' '+(mix.font||'')+'</strong></p></div>';
+  }
+  html+='<div class="footer"><p class="big">Porsha\u2019s Pots and Pans Catering</p><p>Memphis soul food, made with love · Food truck &amp; storefront · Started 2020, downtown Memphis</p><p>Betty Plush · 222 · Soul Collection Agency · A.G.M · PLT</p><p class="hint" style="color:#ffd6ea">This website was built from Porsha\u2019s own picks in her Soul Log.</p></div>';
+  document.getElementById('site').innerHTML=html;
+  var tl=document.getElementById('top-links');
+  if(tl) tl.innerHTML='<a href="index.html'+(visitor?'?v='+encodeURIComponent(visitor):'')+'">📖 My Soul Log</a>';
+  var rb=document.getElementById('refresh-site');
+  if(rb) rb.addEventListener('click',function(){load();});
+}
+load();
+setInterval(load,15000);
+window.addEventListener('storage',function(e){if(e.key==='ppb_cache') load()});
+})();
+</script>
+</body>
+</html>

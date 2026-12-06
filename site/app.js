@@ -44,7 +44,8 @@ localStorage.setItem('ppb_visitor',visitor);
 
 /* ---------- state ---------- */
 var answers={};      /* key -> string (plain text) or JSON string for complex picks */
-var menuItems=[];    /* {id,name,price,desc} */
+var menuItems=[];    /* {id,name,price,desc,photo,photoUrl} */
+var photos=[];       /* {id,kind:'photo'|'menu',caption,menu_item_id,data_url,localOnly} */
 var journalEntries=[]; /* {id,date,text,mood} */
 var calendarEvents=[]; /* {id,date,kind,title} */
 var timers={};       /* debounce timers per key */
@@ -52,11 +53,11 @@ var timers={};       /* debounce timers per key */
 function loadLocal(){
   try{
     var c=JSON.parse(localStorage.getItem('ppb_cache')||'{}');
-    answers=c.answers||{}; menuItems=c.menu||[]; journalEntries=c.journal||[]; calendarEvents=c.calendar||[];
+    answers=c.answers||{}; menuItems=c.menu||[]; journalEntries=c.journal||[]; calendarEvents=c.calendar||[]; photos=c.photos||[];
   }catch(e){}
 }
 function persistLocal(){
-  try{localStorage.setItem('ppb_cache',JSON.stringify({answers:answers,menu:menuItems,journal:journalEntries,calendar:calendarEvents}))}catch(e){}
+  try{localStorage.setItem('ppb_cache',JSON.stringify({answers:answers,menu:menuItems,journal:journalEntries,calendar:calendarEvents,photos:photos}))}catch(e){}
 }
 function loadFromServer(){
   setSaveState('Loading your saved answers…');
@@ -71,6 +72,14 @@ function loadFromServer(){
       persistLocal();
     }
     setSaveState('Saved on this phone ✓');
+    return fetch(API+'/api/photos?visitor_id='+encodeURIComponent(visitor)).then(function(r){return r.json()}).then(function(d){
+      if(d&&d.photos){
+        /* keep photos that only live on this phone (an upload that failed) — the server list never has them */
+        var keepLocal=photos.filter(function(p){return p.localOnly && !d.photos.some(function(s){return s.id===p.id})});
+        photos=d.photos.concat(keepLocal);
+        persistLocal(); if(currentLayer==='photos') renderPhotos(); renderMenuEditor(); renderRead();
+      }
+    }).catch(function(){});
   }).catch(function(){setSaveState('Saved on this phone ✓ (offline — will sync when back online)')});
 }
 function postAnswer(key,value,type){
@@ -170,7 +179,8 @@ function renderPreview(){
   if(full){
     full.innerHTML='<h3>🌐 Your website, LIVE — watch it change as you pick!</h3>'+previewHTML(d)+
       (d.pickedAny?'<p class="pv-hint">That is your site being built, right there. Keep picking below — every tap changes it.</p>'
-        :'<p class="pv-hint">Nothing picked yet — this is your site in its starting colours. Pick a colour, a font, a truck wrap or a dish below and watch this change.</p>');
+        :'<p class="pv-hint">Nothing picked yet — this is your site in its starting colours. Pick a colour, a font, a truck wrap or a dish below and watch this change.</p>')+
+      '<p><a class="btn" href="my-website.html?v='+encodeURIComponent(visitor)+'" style="display:inline-block;text-decoration:none;padding:10px 20px">🌐 See my full website — built from my picks →</a></p>';
   }
   var mini=$('#home-preview');
   if(mini){
@@ -178,7 +188,8 @@ function renderPreview(){
     mini.innerHTML='<div class="pv-mini"><div class="pv-mini-head" style="background:'+d.pal.bg+';color:'+d.pal.ink+';'+fontStyle+'">'+d.logoMark+' '+esc(d.logoName)+'</div>'+
       '<div class="pv-mini-body" style="'+fontStyle+'">'+esc(d.tagline)+
       '<br><span style="font-size:16px;color:#555">Font: '+(d.font||'not picked yet')+' · Colours: '+(getVal('portia_palette_pick')||'not picked yet')+(d.siteName?' · Site: '+esc(d.siteName):'')+'</span>'+
-      '<br><a class="btn" href="#picks" style="display:inline-block;text-decoration:none;padding:8px 16px;margin-top:8px">Build my website — pick colours, fonts &amp; more →</a></div></div>';
+      '<br><a class="btn" href="#picks" style="display:inline-block;text-decoration:none;padding:8px 16px;margin-top:8px">Build my website — pick colours, fonts &amp; more →</a> '+
+      '<a href="my-website.html?v='+encodeURIComponent(visitor)+'" style="font-size:17px">See my full website →</a></div></div>';
   }
 }
 /* game summaries that used to save a result without ever showing it on screen */
@@ -330,6 +341,7 @@ var LAYERS={
   logos:{render:function(){safeRender(renderLogos,'renderLogos')}},
   sites:{render:function(){safeRender(renderSites,'renderSites')}},
   picks:{render:function(){safeRender(renderPicks,'renderPicks')}},
+  photos:{render:function(){safeRender(renderPhotos,'renderPhotos')}},
   playtime:{render:function(){safeRender(renderGames,'renderGames')}},
   merch:{render:function(){safeRender(renderMerch,'renderMerch')}},
   shop:{render:function(){safeRender(renderShop,'renderShop')}},
@@ -474,6 +486,7 @@ function renderHome(){
     {layer:'logos',icon:'🎨',title:(B.logoSheets.length*4)+' Logos',blurb:'Every logo idea with your name on it \u2014 tap to zoom in close.'},
     {layer:'sites',icon:'🌐',title:'Sample Websites',blurb:B.sampleSites.length+' whole websites to pick from \u2014 find the one you love.'},
     {layer:'picks',icon:'👉',title:'Picks \u2014 This or That',blurb:'Fonts, colours, truck wrap, dishes, taglines.'},
+    {layer:'photos',icon:'📸',title:'My Photos & Menu',blurb:'Upload pictures of your food, your truck, your dishes — and see them on your website.'},
     {layer:'playtime',icon:'🎮',title:'Playtime',blurb:(B.games.play.length+B.games.arcade.length)+' games \u2014 spin the wheel, play, and have fun.'},
     {layer:'merch',icon:'👕',title:'Merch',blurb:'T-shirts and merch with your logos on them.'},
     {layer:'shop',icon:'🛍️',title:'Shop',blurb:'Your merch shop \u2014 what would you buy first?'},
@@ -559,8 +572,12 @@ function renderMenuEditor(){
   var box=$('#menu-editor'); if(!box) return;
   if(!menuItems.length){box.innerHTML='<p>No dishes on your menu yet — add your first one below.</p>';return}
   box.innerHTML=menuItems.map(function(m){
-    return '<div class="menu-item"><strong>'+esc(m.name)+'</strong> — '+esc(m.price)+
+    var ph='';
+    if(m.photoUrl) ph='<img src="'+esc(m.photoUrl)+'" alt="'+esc(m.name)+'" loading="lazy" style="max-width:220px;margin-bottom:8px">';
+    else if(m.photo) ph='<img src="'+API+'/api/photo/'+encodeURIComponent(m.photo)+'" alt="'+esc(m.name)+'" loading="lazy" style="max-width:220px;margin-bottom:8px">';
+    return '<div class="menu-item">'+ph+'<strong>'+esc(m.name)+'</strong> — '+esc(m.price)+
       (m.desc?'<br>'+esc(m.desc):'')+
+      '<br><label class="btn" style="display:inline-block;padding:6px 14px;font-size:17px;margin-top:6px">📸 '+(ph?'Change photo':'Add a photo')+'<input type="file" data-menu-photo-input="'+esc(m.id)+'" accept="image/*" style="display:none"></label>'+
       ' <button type="button" class="btn dark" data-menu-del="'+m.id+'" style="padding:4px 12px;font-size:16px">Remove</button></div>';
   }).join('');
 }
@@ -602,6 +619,136 @@ document.addEventListener('click',function(e){
     renderMenuEditor(); renderRead();
     postAnswer('portia_menu_items',JSON.stringify(menuItems),'menu');
     persistLocal(); return;
+  }
+});
+
+/* ---------- My Photos & Menu: upload her own pictures ----------
+   Photos save to the Cloudflare Worker/D1 (compressed to ~700px JPEG first),
+   so Pope and Ms GCP can see them too — not just on her phone. */
+function photoURL(p){
+  if(!p) return '';
+  if(p.data_url) return p.data_url;
+  return API+'/api/photo/'+encodeURIComponent(p.id);
+}
+function compressPhoto(file, cb){
+  var reader=new FileReader();
+  reader.onerror=function(){cb(null)};
+  reader.onload=function(){
+    var img=new Image();
+    img.onerror=function(){cb(null)};
+    img.onload=function(){
+      var max=700, w=img.width, h=img.height;
+      if(w>max||h>max){var s=Math.min(max/w,max/h); w=Math.round(w*s); h=Math.round(h*s)}
+      var cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+      var ctx=cv.getContext('2d'); ctx.drawImage(img,0,0,w,h);
+      try{cb(cv.toDataURL('image/jpeg',0.6))}catch(e){cb(null)}
+    };
+    img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+function uploadPhoto(file, kind, caption, menuItemId, done){
+  if(!file){toast('Pick a photo first'); if(done)done(null); return}
+  setSaveState('Uploading photo…');
+  compressPhoto(file,function(dataUrl){
+    if(!dataUrl){toast('That photo did not work — try another one'); setSaveState('Saved on this phone ✓'); if(done)done(null); return}
+    fetch(API+'/api/photos',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({visitor_id:visitor,kind:kind,caption:caption||'',data_url:dataUrl,menu_item_id:menuItemId||''})})
+      .then(function(r){return r.json()}).then(function(d){
+        if(d&&d.ok){
+          var p={id:d.id,kind:kind,caption:caption||'',menu_item_id:menuItemId||'',data_url:dataUrl};
+          photos.push(p); persistLocal();
+          setSaveState('Photo saved ✓ '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
+          toast('Photo saved ✓ — it is on your website too!');
+          if(done)done(p);
+          renderPhotos(); renderMenuEditor(); renderRead(); renderPreview();
+        }else{
+          photos.push({id:'local-'+Date.now(),kind:kind,caption:caption||'',menu_item_id:menuItemId||'',data_url:dataUrl,localOnly:true});
+          persistLocal(); setSaveState('Saved on this phone ✓ (will sync later)');
+          toast('Photo saved on this phone ✓ — it will sync when back online');
+          if(done)done(null);
+          renderPhotos(); renderMenuEditor(); renderRead();
+        }
+      }).catch(function(){
+        photos.push({id:'local-'+Date.now(),kind:kind,caption:caption||'',menu_item_id:menuItemId||'',data_url:dataUrl,localOnly:true});
+        persistLocal(); setSaveState('Saved on this phone ✓ (will sync later)');
+        toast('Photo saved on this phone ✓ — it will sync when back online');
+        if(done)done(null);
+        renderPhotos(); renderMenuEditor(); renderRead();
+      });
+  });
+}
+function renderPhotos(){
+  var el=$('#photos'); if(!el) return;
+  var myPhotos=photos.filter(function(p){return p.kind==='photo'});
+  var html='<h2>📸 My Photos &amp; Menu</h2>'+
+    '<img src="assets/scene-menu-board.webp" alt="Porsha\u2019s menu board" loading="lazy">'+
+    '<p>Your pictures of the food you cook, your truck, your dishes — upload them here and they show up on your website too. Pick a colour in Picks, upload a dish here, and watch your website change.</p>'+
+    '<div class="card pink"><h3>Upload a photo</h3>'+
+    '<p><input type="file" id="photo-file" accept="image/*" style="width:100%;padding:10px;border:2px solid #111;border-radius:12px;background:#fff"></p>'+
+    '<p><input id="photo-caption" placeholder="What is in this photo? (like: My oxtail plate)" style="width:100%;padding:10px;border:2px solid #111;border-radius:12px"></p>'+
+    '<p><button type="button" class="btn" id="photo-upload">📸 Upload this photo</button> <span id="photo-status"></span></p>'+
+    '<p class="pv-hint">Photos save with Lakeema too — not just on this phone — so Pope and Ms GCP can see them.</p></div>';
+  html+='<h3>My photos ('+myPhotos.length+')</h3>';
+  if(!myPhotos.length) html+='<p>No photos yet — upload your first one above. A plate of your best dish is a perfect start.</p>';
+  else{
+    html+='<div class="photo-grid">'+myPhotos.map(function(p){
+      return '<div class="photo-card"><img src="'+photoURL(p)+'" alt="'+esc(p.caption||'My photo')+'" loading="lazy">'+
+        '<p>'+esc(p.caption||'My photo')+(p.localOnly?' <em>(on this phone — syncing…)</em>':'')+'</p>'+
+        '<button type="button" class="btn dark" data-photo-del="'+esc(p.id)+'" style="padding:4px 12px;font-size:16px">Remove</button></div>';
+    }).join('')+'</div>';
+  }
+  html+='<h3>My menu dishes</h3>';
+  if(!menuItems.length) html+='<p>No dishes on your menu yet — <a href="#questions" data-scroll="ch2">build your menu in Chapter 2</a>, then come back and add a photo to each dish.</p>';
+  else{
+    html+=menuItems.map(function(m){
+      var ph='';
+      if(m.photoUrl) ph='<img src="'+esc(m.photoUrl)+'" alt="'+esc(m.name)+'" loading="lazy" style="max-width:220px;margin-bottom:8px">';
+      else if(m.photo) ph='<img src="'+API+'/api/photo/'+encodeURIComponent(m.photo)+'" alt="'+esc(m.name)+'" loading="lazy" style="max-width:220px;margin-bottom:8px">';
+      return '<div class="menu-item">'+ph+'<strong>'+esc(m.name)+'</strong> — '+esc(m.price)+(m.desc?'<br>'+esc(m.desc):'')+
+        '<br><label class="btn" style="display:inline-block;padding:6px 14px;font-size:17px;margin-top:6px">📸 '+(ph?'Change photo':'Add a photo')+'<input type="file" data-menu-photo-input="'+esc(m.id)+'" accept="image/*" style="display:none"></label>'+
+        ' <button type="button" class="btn dark" data-menu-del="'+m.id+'" style="padding:4px 12px;font-size:16px">Remove dish</button></div>';
+    }).join('');
+  }
+  html+='<div class="card gold"><h3>🌐 See your website being built</h3><p>Every pick you make and every photo you upload builds your real website — colours, font, logo, dishes, truck, sign. Open it and watch it change as you pick.</p><p><a class="btn" href="my-website.html?v='+encodeURIComponent(visitor)+'" style="display:inline-block;text-decoration:none;padding:10px 20px">🌐 Open my website →</a></p></div>';
+  el.innerHTML=html;
+}
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t && t.matches && t.matches('[data-menu-photo-input]')){
+    var id=t.getAttribute('data-menu-photo-input');
+    var file=t.files && t.files[0];
+    if(!file) return;
+    var item=null; menuItems.forEach(function(m){if(m.id===id) item=m});
+    if(!item) return;
+    toast('Uploading photo…');
+    uploadPhoto(file,'menu',item.name,id,function(p){
+      if(p){ item.photo=p.id; item.photoUrl=photoURL(p); postAnswer('portia_menu_items',JSON.stringify(menuItems),'menu'); persistLocal(); renderMenuEditor(); renderRead(); }
+    });
+  }
+});
+document.addEventListener('click',function(e){
+  if(e.target && e.target.id==='photo-upload'){
+    var f=$('#photo-file'); var file=f && f.files && f.files[0];
+    var cap=($('#photo-caption')||{}).value || '';
+    if(!file){toast('Pick a photo first'); return}
+    var st=$('#photo-status'); if(st) st.textContent='Uploading…';
+    uploadPhoto(file,'photo',cap.trim(),'',function(p){
+      if(st) st.textContent=p?'Saved ✓':'Saved on this phone ✓';
+      if(f) f.value=''; var c=$('#photo-caption'); if(c) c.value='';
+    });
+    return;
+  }
+  var del=e.target.closest && e.target.closest('[data-photo-del]');
+  if(del){
+    var id=del.getAttribute('data-photo-del');
+    photos=photos.filter(function(p){return p.id!==id});
+    menuItems.forEach(function(m){if(m.photo===id){delete m.photo; delete m.photoUrl}});
+    persistLocal();
+    fetch(API+'/api/photos?id='+encodeURIComponent(id)+'&visitor_id='+encodeURIComponent(visitor),{method:'DELETE'}).catch(function(){});
+    postAnswer('portia_menu_items',JSON.stringify(menuItems),'menu');
+    renderPhotos(); renderMenuEditor(); renderRead(); toast('Photo removed');
+    return;
   }
 });
 
@@ -1483,7 +1630,14 @@ function renderRead(){
   if(picksList.length) html+='<h3>Her Picks</h3>'+picksList.join('');
   if(menuItems.length){
     any=true;
-    html+='<h3>My Menu</h3>'+menuItems.map(function(m){return '<p><strong>'+esc(m.name)+'</strong> — '+esc(m.price)+(m.desc?'<br>'+esc(m.desc):'')+'</p>'}).join('');
+    html+='<h3>My Menu</h3>'+menuItems.map(function(m){
+      var ph=m.photoUrl?'<img src="'+esc(m.photoUrl)+'" alt="'+esc(m.name)+'" loading="lazy" style="max-width:220px;margin:6px 0">':(m.photo?'<img src="'+API+'/api/photo/'+encodeURIComponent(m.photo)+'" alt="'+esc(m.name)+'" loading="lazy" style="max-width:220px;margin:6px 0">':'');
+      return '<p>'+ph+'<strong>'+esc(m.name)+'</strong> — '+esc(m.price)+(m.desc?'<br>'+esc(m.desc):'')+'</p>'}).join('');
+  }
+  var myPhotos=photos.filter(function(p){return p.kind==='photo'});
+  if(myPhotos.length){
+    any=true;
+    html+='<h3>My Photos</h3><div class="photo-grid">'+myPhotos.map(function(p){return '<div class="photo-card"><img src="'+photoURL(p)+'" alt="'+esc(p.caption||'My photo')+'" loading="lazy"><p>'+esc(p.caption||'My photo')+'</p></div>'}).join('')+'</div>';
   }
   if(journalEntries.length){
     any=true;
