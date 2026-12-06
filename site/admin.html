@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porsha's Soul Log — Owner Admin</title>
+<style>
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:19px;font-weight:700;line-height:1.45;background:#fff6fa;color:#1a1a1a}
+  .wrap{max-width:900px;margin:0 auto;padding:20px 16px 80px}
+  h1{font-size:32px} h2{font-size:26px}
+  input,button{font:inherit;font-weight:800}
+  input[type=password],input[type=text]{width:100%;padding:12px;border:3px solid #111;border-radius:12px;margin:8px 0}
+  button{background:#ff5da2;color:#fff;border:3px solid #111;border-radius:999px;padding:10px 22px;cursor:pointer;box-shadow:3px 3px 0 #111}
+  .card{background:#fff;border:3px solid #111;border-radius:18px;box-shadow:4px 4px 0 #111;padding:16px;margin:16px 0}
+  .bar{height:20px;border:3px solid #111;border-radius:999px;background:#fff;overflow:hidden}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,#ff5da2,#f5b301)}
+  .answer{border-top:2px solid #eee;padding:8px 0}
+  .answer small{color:#666;font-weight:600}
+  .warn{background:#ffe9a8;border:3px solid #111;border-radius:14px;padding:12px;margin:12px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📖 Porsha's Soul Log — Owner Admin</h1>
+  <p>For Pope and Betty only. See everything Porsha has answered, picked, and played — and how far through the Soul Log she is.</p>
+  <div class="warn">⚠️ This page asks for the admin secret. Never share the secret or this page's link with anyone outside the family.</div>
+  <div class="card">
+    <label>Admin secret<br><input type="password" id="token" placeholder="Paste the admin secret here" autocomplete="off"></label>
+    <button id="load">Load Porsha's progress</button>
+    <span id="status"></span>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+(function(){
+  var API='https://pots-pans-bible-api.uncommonpope.workers.dev';
+  var tokenInput=document.getElementById('token');
+  var saved=sessionStorage.getItem('ppb_admin_token');
+  if(saved) tokenInput.value=saved;
+  function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+  document.getElementById('load').addEventListener('click',function(){
+    var tok=tokenInput.value.trim();
+    if(!tok){document.getElementById('status').textContent='Enter the admin secret first.';return}
+    sessionStorage.setItem('ppb_admin_token',tok);
+    document.getElementById('status').textContent='Loading…';
+    fetch(API+'/api/admin/answers?limit=500',{headers:{'Authorization':'Bearer '+tok}})
+      .then(function(r){return r.json().then(function(d){return {status:r.status,body:d}})})
+      .then(function(res){
+        if(res.status===401){document.getElementById('status').textContent='Wrong secret — try again.';return}
+        if(!res.body||!res.body.ok){document.getElementById('status').textContent='Error: '+JSON.stringify(res.body).slice(0,200);return}
+        document.getElementById('status').textContent='Loaded ✓';
+        render(res.body);
+      })
+      .catch(function(err){document.getElementById('status').textContent='Network error: '+err.message});
+  });
+  function render(d){
+    var out=document.getElementById('out');
+    var html='<h2>Visitors ('+d.visitors.length+')</h2>';
+    d.visitors.forEach(function(v){
+      var total=140;
+      var pct=Math.round((v.answered||0)/total*100);
+      html+='<div class="card"><h3>Visitor '+esc(v.visitor_id.slice(0,13))+'…</h3>'+
+        '<p>'+(v.answered||0)+' of 140 questions answered · '+pct+'%</p>'+
+        '<div class="bar"><i style="width:'+pct+'%"></i></div>'+
+        '<p><small>First seen: '+esc(v.created_at||'')+'</small></p></div>';
+    });
+    html+='<h2>Answers ('+(d.answers?d.answers.length:0)+' shown)</h2>';
+    (d.answers||[]).forEach(function(a){
+      var val=a.answer_text;
+      try{var o=JSON.parse(val); val=Array.isArray(o)?o.join(', '):JSON.stringify(o)}catch(e){}
+      html+='<div class="answer"><small>'+esc(a.visitor_id.slice(0,8))+'… · '+esc(a.question_key)+' · '+esc(a.answer_type)+' · '+esc(a.updated_at||'')+'</small><br>'+esc(val)+'</div>';
+    });
+    out.innerHTML=html;
+  }
+})();
+</script>
+</body>
+</html>
